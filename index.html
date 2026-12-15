@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zalo Feedback Studio — iOS Mockup Generator</title>
+  <link rel="stylesheet" href="zalo-screen.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="app-topbar">
+    <div class="brand">
+      <div class="brand-logo">Z</div>
+      <div>
+        <div class="brand-title">Zalo Feedback Studio</div>
+        <div class="brand-sub">Chuẩn Zalo iOS @3x • Xuất dự án chia thư mục</div>
+      </div>
+      <div class="project-name-box">
+        <label for="project-name" class="project-label">Dự án:</label>
+        <input type="text" id="project-name" class="input project-input" placeholder="Mặc định: Du-an-01" />
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-warning btn-sm" id="btn-open-trace" title="Ném ảnh feedback thật hoặc dán kịch bản để đồ lại nét @3x">📥 Đồ lại Ảnh / Kịch bản</button>
+      <button class="btn btn-sm" id="btn-load-demo" title="Nạp kịch bản mẫu 4 màn">✨ Mẫu 4 màn</button>
+      <button class="btn btn-sm" id="btn-save-json" title="Lưu dự án ra file JSON">💾 Nháp</button>
+      <button class="btn btn-sm" id="btn-load-json" title="Mở file JSON đã lưu">📂 Mở</button>
+      <input type="file" id="input-load-json" accept=".json" class="hidden" />
+
+      <div style="width: 1px; height: 22px; background: #334155; margin: 0 2px;"></div>
+
+      <button class="btn btn-primary btn-sm" id="btn-export-project" title="1 màn: xuất PNG; ≥ 2 màn: xuất ZIP chia thư mục man-le + ghep + nháp">📦 Xuất dự án</button>
+      <button class="btn btn-sm" id="btn-export-single">⬇ Lẻ</button>
+      <button class="btn btn-success btn-sm" id="btn-export-2">Ghép 2</button>
+      <button class="btn btn-success btn-sm" id="btn-export-3">Ghép 3</button>
+      <button class="btn btn-success btn-sm" id="btn-export-4">Ghép 4</button>
+      <button class="btn btn-success btn-sm" id="btn-export-all">Ghép tất cả</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <!-- 1. Thông tin liên hệ -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">1. Thông tin khách hàng</span>
+          <button class="btn btn-sm" id="btn-random-case" title="Đổi ngẫu nhiên viết hoa/thường cho danh xưng">🎲 Hoa/Thường</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="contact-gender">Giới tính / Danh xưng</label>
+            <select id="contact-gender" class="select">
+              <option value="">Không ghép</option>
+              <option value="Anh" selected>Anh</option>
+              <option value="Chị">Chị</option>
+              <option value="Chú">Chú</option>
+              <option value="Cô">Cô</option>
+              <option value="Bác">Bác</option>
+              <option value="Em">Em</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="contact-name">Tên hiển thị</label>
+            <input type="text" id="contact-name" class="input" value="Tuấn - Hải Dương" placeholder="VD: Tuấn - Hải Dương" />
+          </div>
+        </div>
+
+        <div class="hint" id="display-name-preview">Hiển thị trên Zalo: <strong>anh Tuấn - Hải Dương</strong></div>
+
+        <div class="avatar-picker">
+          <img id="avatar-preview" class="avatar-preview-lg" alt="Avatar" />
+          <div class="row-inline" style="flex: 1; flex-wrap: wrap;">
+            <button class="btn btn-sm" id="btn-upload-avatar">📷 Chọn ảnh avatar</button>
+            <button class="btn btn-sm" id="btn-random-avatar">🎲 Avatar mẫu</button>
+            <input type="file" id="input-avatar-file" accept="image/*" class="hidden" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Quản lý Màn hình & Status Bar -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">2. Màn hình & Thanh trạng thái</span>
+          <div class="row-inline">
+            <button class="btn btn-sm" id="btn-random-all-status" title="Random giờ, sóng, wifi, pin hợp lý cho tất cả màn">🎲 Random tất cả</button>
+            <button class="btn btn-primary btn-sm" id="btn-add-screen">+ Thêm màn</button>
+          </div>
+        </div>
+
+        <div class="screen-tabs" id="screen-tabs"></div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="status-time">Giờ Status Bar</label>
+            <input type="text" id="status-time" class="input" placeholder="16:38" />
+          </div>
+          <div class="field">
+            <label for="status-battery">% Pin</label>
+            <input type="number" id="status-battery" class="input" min="5" max="100" />
+          </div>
+          <div class="field">
+            <label for="status-signal">Sóng ĐT</label>
+            <select id="status-signal" class="select">
+              <option value="dual-4">2 SIM (4 vạch)</option>
+              <option value="dual-3">2 SIM (3 vạch)</option>
+              <option value="dual-2">2 SIM (2 vạch)</option>
+              <option value="single-4">1 SIM (4 vạch)</option>
+              <option value="single-3">1 SIM (3 vạch)</option>
+              <option value="single-2">1 SIM (2 vạch)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="status-net">Mạng (Wi-Fi/5G)</label>
+            <select id="status-net" class="select">
+              <option value="wifi-3">Wi-Fi (3 vạch)</option>
+              <option value="wifi-2">Wi-Fi (2 vạch)</option>
+              <option value="5G">5G</option>
+              <option value="4G">4G</option>
+              <option value="LTE">LTE</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="screen-sticky-date">Mốc ngày đầu màn</label>
+            <input type="text" id="screen-sticky-date" class="input" placeholder="VD: 24/10/2025" />
+          </div>
+          <div class="field" style="justify-content: flex-end;">
+            <label>&nbsp;</label>
+            <button class="btn btn-sm" id="btn-random-status" style="width: 100%; justify-content: center;">🎲 Random màn này</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="screen-delivery">Trạng thái cuối màn</label>
+            <select id="screen-delivery" class="select">
+              <option value="none">Không hiện</option>
+              <option value="received">✓✓ Đã nhận</option>
+              <option value="sent">✓ Đã gửi</option>
+              <option value="seen">Đã xem</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="screen-date-overlap">Vị trí mốc ngày</label>
+            <select id="screen-date-overlap" class="select">
+              <option value="safe">Không che chữ (An toàn)</option>
+              <option value="subtle">Chạm nhẹ mép (≤ 25%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="gallery-icon-color">Icon ảnh thanh chat</label>
+            <select id="gallery-icon-color" class="select">
+              <option value="gray">Xám (Zalo mới nhất)</option>
+              <option value="orange">Vàng cam (Zalo cũ)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row-inline" style="justify-content: space-between; flex-wrap: wrap;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="screen-circle-date" />
+            Khoanh đỏ mốc ngày
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="screen-show-scroll-btn" checked />
+            Nút cuộn xuống (⌄)
+          </label>
+          <div class="row-inline">
+            <button class="btn btn-sm" id="btn-dup-screen" title="Nhân bản màn này">Nhân bản</button>
+            <button class="btn btn-danger btn-sm" id="btn-del-screen" title="Xóa màn này">Xóa màn</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Căn vị trí cuộn màn hình (<span id="scroll-offset-val">0</span>px)</label>
+          <div class="range-row">
+            <input type="range" id="screen-scroll-offset" min="0" max="1200" value="0" />
+            <button class="btn btn-sm" id="btn-reset-scroll">Về đầu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Tạo tin nhắn (Thủ công / AI) -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">3. Thêm & Sửa tin nhắn</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-mode="manual">✍️ Tạo thủ công</button>
+          <button class="tab-btn" data-mode="ai">🤖 Tạo bằng AI (Sau)</button>
+        </div>
+
+        <!-- Manual Composer -->
+        <div id="composer-manual" style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="grid-2">
+            <div class="field">
+              <label>Người gửi</label>
+              <div class="sender-toggle">
+                <button type="button" class="sender-btn active customer" data-sender="customer">Khách gửi</button>
+                <button type="button" class="sender-btn me" data-sender="me">Mình gửi</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="msg-type">Loại tin nhắn</label>
+              <select id="msg-type" class="select">
+                <option value="text">Tin nhắn</option>
+                <option value="image">Ảnh</option>
+                <option value="text_image">Tin nhắn kèm ảnh</option>
+                <option value="call">Cuộc gọi</option>
+                <option value="missed_call">Cuộc gọi nhỡ</option>
+                <option value="date">Mốc ngày giữa chat</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Text input -->
+          <div class="field" id="field-msg-text">
+            <label for="msg-text">Nội dung tin nhắn</label>
+            <textarea id="msg-text" class="textarea" placeholder="Nhập nội dung tin nhắn... (Nhấn Cmd/Ctrl + Enter để thêm nhanh)"></textarea>
+          </div>
+
+          <!-- Image input -->
+          <div class="field hidden" id="field-msg-image">
+            <label>Chọn hình ảnh</label>
+            <div class="row-inline">
+              <button type="button" class="btn btn-sm" id="btn-pick-msg-img">🖼 Tải ảnh từ máy</button>
+              <label class="checkbox-label">
+                <input type="checkbox" id="msg-img-hd" />
+                Gắn mác HD
+              </label>
+              <input type="file" id="input-msg-img" accept="image/*" class="hidden" />
+            </div>
+            <div id="msg-img-preview-wrap" class="hidden" style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
+              <img id="msg-img-preview" style="height: 54px; border-radius: 6px; border: 1px solid #334155;" alt="Preview" />
+              <span class="hint" id="msg-img-name">Đã chọn ảnh</span>
+            </div>
+          </div>
+
+          <!-- Call inputs -->
+          <div class="grid-2 hidden" id="field-msg-call">
+            <div class="field">
+              <label for="msg-call-kind">Kiểu cuộc gọi</label>
+              <select id="msg-call-kind" class="select">
+                <option value="video">Cuộc gọi video</option>
+                <option value="audio">Cuộc gọi thoại</option>
+              </select>
+            </div>
+            <div class="field" id="field-msg-duration">
+              <label for="msg-call-duration">Thời lượng</label>
+              <div class="row-inline">
+                <input type="text" id="msg-call-duration" class="input" value="3 phút 13 giây" placeholder="3 phút 13 giây" />
+                <button type="button" class="btn btn-sm" id="btn-random-duration" title="Random thời lượng">🎲</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Time & Random Time -->
+          <div class="grid-2" id="field-msg-time-row">
+            <div class="field">
+              <label for="msg-time">Thời gian (HH:MM)</label>
+              <input type="text" id="msg-time" class="input" placeholder="15:44" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <label>&nbsp;</label>
+              <label class="checkbox-label" style="height: 33px;">
+                <input type="checkbox" id="msg-random-time" checked />
+                Random thời gian (≤ 2 tiếng)
+              </label>
+            </div>
+          </div>
+
+          <!-- Extras: Timestamp display, Reaction, Phone Blur -->
+          <div class="grid-3" id="field-msg-extras">
+            <div class="field">
+              <label for="msg-time-mode">Hiện giờ</label>
+              <select id="msg-time-mode" class="select">
+                <option value="auto">Tự động (Cuối cụm)</option>
+                <option value="show">Luôn hiện</option>
+                <option value="hide">Ẩn</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="msg-reaction">Cảm xúc</label>
+              <select id="msg-reaction" class="select">
+                <option value="none">Không</option>
+                <option value="empty_heart">🤍 Chỉ nút tim nhanh</option>
+                <option value="heart">❤️ Tim</option>
+                <option value="like">👍 Like</option>
+                <option value="haha">😆 Haha</option>
+                <option value="wow">😮 Wow</option>
+                <option value="sad">😢 Buồn</option>
+                <option value="angry">😠 Giận</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="msg-reaction-count">Số cảm xúc</label>
+              <input type="number" id="msg-reaction-count" class="input" min="1" max="9" value="1" />
+            </div>
+          </div>
+
+          <div class="row-inline" id="field-msg-blur-row" style="justify-content: space-between;">
+            <label class="checkbox-label">
+              <input type="checkbox" id="msg-blur-phone" />
+              Tự động che mờ SĐT (nếu có)
+            </label>
+          </div>
+
+          <div class="row-inline">
+            <button type="button" class="btn btn-primary" id="btn-submit-msg" style="flex: 1; justify-content: center;">+ Thêm tin nhắn</button>
+            <button type="button" class="btn hidden" id="btn-cancel-edit">Hủy sửa</button>
+          </div>
+        </div>
+
+        <!-- AI Placeholder -->
+        <div id="composer-ai" class="ai-placeholder hidden">
+          <h4>🤖 Tạo kịch bản hội thoại bằng AI</h4>
+          <p>
+            Tính năng kết nối AI tự động viết kịch bản feedback theo sản phẩm, độ tuổi khách hàng và tự chia thành 2–4 màn hình đang được chuẩn bị cho giai đoạn tiếp theo.
+          </p>
+          <button type="button" class="btn btn-sm" id="btn-back-manual">← Quay lại tạo thủ công</button>
+        </div>
+      </section>
+
+      <!-- 4. Danh sách tin nhắn trong màn hiện tại -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">4. Danh sách tin nhắn (<span id="msg-count">0</span>)</span>
+          <div class="row-inline">
+            <button class="btn btn-sm" id="btn-reroll-times" title="Random lại toàn bộ giờ của màn này (tăng dần, mỗi bước ≤ 2 tiếng)">🎲 Random giờ màn này</button>
+            <button class="btn btn-danger btn-sm" id="btn-clear-msgs">Xóa hết</button>
+          </div>
+        </div>
+        <div class="msg-list" id="msg-list"></div>
+      </section>
+    </aside>
+
+    <!-- Right Live Preview Stage -->
+    <section class="preview-stage">
+      <div class="preview-toolbar">
+        <div class="preview-controls">
+          <span class="hint">Giao diện xem:</span>
+          <select id="preview-mode" class="select" style="width: auto; padding: 5px 9px;">
+            <option value="screens">📱 Xem theo từng màn</option>
+            <option value="scroll">📜 Cuộn trượt như điện thoại</option>
+          </select>
+          <button class="btn btn-primary btn-sm hidden" id="btn-capture-scroll" title="Chụp đúng khung hình đang cuộn trên điện thoại">📸 Capture khung này</button>
+          <button class="btn btn-success btn-sm hidden" id="btn-capture-download" title="Chụp và tải thẳng ảnh PNG @3x">⬇ Chụp & Tải ngay</button>
+          <span class="hint">Thu phóng:</span>
+          <input type="range" id="preview-zoom" min="45" max="115" value="80" style="width: 105px; accent-color: #0b87fe;" />
+          <span class="hint" id="preview-zoom-val">80%</span>
+        </div>
+        <div class="hint" id="preview-hint">Màn 1 luôn ở đầu khung • Cuộn ngang để xem các màn tiếp theo • Tự tách Màn 2 khi đầy</div>
+      </div>
+
+      <div class="preview-body">
+        <!-- Optional Reference Image Panel for Side-by-Side Tracing -->
+        <aside class="ref-panel hidden" id="ref-panel">
+          <div class="ref-panel-header">
+            <span class="card-title" style="font-size: 11.5px;">🖼 Ảnh gốc đang đồ lại</span>
+            <div class="row-inline">
+              <input type="range" id="ref-zoom" min="50" max="200" value="100" style="width: 70px; accent-color: #f59e0b;" title="Thu phóng ảnh gốc" />
+              <button class="btn btn-icon btn-danger" id="btn-close-ref" title="Đóng ảnh mẫu">✕</button>
+            </div>
+          </div>
+          <div class="ref-panel-scroll">
+            <img id="ref-panel-img" alt="Ảnh gốc" />
+          </div>
+        </aside>
+
+        <div class="preview-scroll" id="preview-scroll">
+          <div id="preview-scale-box">
+            <div class="preview-grid" id="preview-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Captured Frames Tray (for Phone Scroll Mode) -->
+      <div class="captured-tray hidden" id="captured-tray">
+        <div class="row-inline" style="flex-shrink: 0;">
+          <span class="hint" style="color: #e2e8f0; font-weight: 600;">Đã Capture (<span id="captured-count">0</span>):</span>
+          <button class="btn btn-success btn-sm" id="btn-export-captured-merge">🖼 Ghép ảnh đã Capture</button>
+          <button class="btn btn-danger btn-sm" id="btn-clear-captured">Xóa khay</button>
+        </div>
+        <div class="row-inline" id="captured-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Đồ lại từ Ảnh feedback thật hoặc Kịch bản -->
+  <div class="modal-backdrop hidden" id="trace-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 15px; font-weight: 700;">📥 Đồ lại Feedback nét @3x từ Ảnh thật hoặc Kịch bản</h3>
+          <p class="hint">Ném ảnh feedback cũ (bị mờ/vỡ nét) hoặc dán kịch bản chữ để dựng lại bản Zalo iOS sắc nét nhất</p>
+        </div>
+        <button class="btn btn-icon" id="btn-close-trace">✕</button>
+      </div>
+
+      <div class="tabs" style="margin-bottom: 12px;">
+        <button class="tab-btn active" data-trace-tab="image">🖼 Từ Ảnh feedback thật</button>
+        <button class="tab-btn" data-trace-tab="script">📝 Từ Kịch bản chữ (Offline)</button>
+      </div>
+
+      <!-- Tab Image -->
+      <div id="trace-pane-image" class="trace-pane">
+        <div class="dropzone" id="trace-dropzone">
+          <input type="file" id="trace-img-input" accept="image/*" class="hidden" />
+          <div id="trace-dropzone-empty">
+            <div style="font-size: 26px; margin-bottom: 6px;">🖼</div>
+            <div style="font-weight: 600; font-size: 13.5px;">Kéo thả ảnh feedback vào đây, bấm chọn file, hoặc nhấn Cmd+V để dán ảnh</div>
+            <div class="hint" style="margin-top: 4px;">Hỗ trợ cả ảnh 1 màn hình hoặc ảnh ghép 2–4 màn hình</div>
+          </div>
+          <img id="trace-img-preview" class="hidden" style="max-height: 220px; max-width: 100%; border-radius: 8px;" alt="Preview" />
+        </div>
+
+        <div class="grid-2" style="margin-top: 10px;">
+          <button type="button" class="btn" id="btn-trace-sidebyside" style="justify-content: center;">👁 Mở ảnh song song để đồ tay</button>
+          <button type="button" class="btn btn-primary" id="btn-trace-ai-run" style="justify-content: center;">✨ AI Quét ảnh & Tự dựng nét @3x</button>
+        </div>
+
+        <div class="ai-key-box">
+          <div class="field" style="flex: 1;">
+            <label for="gemini-api-key">Gemini API Key (chỉ cần nhập 1 lần để AI tự đọc chữ từ ảnh — lưu cục bộ trên máy)</label>
+            <input type="password" id="gemini-api-key" class="input" placeholder="AIzaSy... (bỏ trống nếu chỉ muốn mở ảnh song song đồ tay)" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Script -->
+      <div id="trace-pane-script" class="trace-pane hidden">
+        <div class="row-inline" style="justify-content: space-between; margin-bottom: 6px;">
+          <span class="hint">Cú pháp: <code>Khách: ...</code> / <code>Mình: ...</code> • <code>--- Màn 2 | 28/10/2025 ---</code> • <code>[ảnh HD]</code> • <code>[gọi video 3 phút 13 giây]</code> • <code>[gọi nhỡ]</code> • <code>[tim]</code> • <code>[che sdt]</code></span>
+          <button type="button" class="btn btn-sm" id="btn-fill-sample-script">Điền mẫu</button>
+        </div>
+        <textarea id="trace-script-input" class="textarea" style="min-height: 210px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;" placeholder="Tên: anh Tuấn - Hải Dương
+--- Màn 1 | 24/10/2025 ---
+Khách: có dùng được máy không [15:44]
+Mình: hiện tại bác có bị đau nhiều không ạ? [15:45]
+Khách: đau lắm em, ngày ngồi xe mười mấy tiếng
+--- Màn 2 | 28/10/2025 ---
+Khách: [ảnh HD]
+Khách: a nhận rồi, vừa lắp xong luôn đây e
+Mình: giờ em gọi qua hướng dẫn anh nha [tim]
+Mình: [gọi video 3 phút 13 giây]"></textarea>
+
+        <div class="row-inline" style="justify-content: space-between; margin-top: 10px;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="trace-script-replace" checked />
+            Thay thế toàn bộ dự án hiện tại
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-parse-script">✨ Dựng ngay từ kịch bản</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/html-to-image.js"></script>
+  <script src="vendor/jszip.min.js"></script>
+  <script src="reactions-data.js"></script>
+  <script src="ui-icons-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,599 @@
+/* ==========================================================
+   Zalo iOS Pixel-Accurate Screen Styles (390 x 844 logical pt)
+   Exported at pixelRatio 3 => 1170 x 2532 px
+   ========================================================== */
+
+.zalo-phone {
+  width: 390px;
+  height: 844px;
+  background: #e2e9f1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: #1c1e21;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* ---------- Top Bar: Status Bar + Header (Zalo Blue-Cyan Gradient) ---------- */
+.zalo-top-bar {
+  background: linear-gradient(90deg, #0b87fe 0%, #0e9af9 52%, #00aaf4 100%);
+  color: #ffffff;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.zalo-status-bar {
+  height: 46px;
+  padding: 13px 20px 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.zalo-status-time {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.25px;
+  line-height: 1;
+}
+
+.zalo-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zalo-net-text {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  line-height: 1;
+}
+
+.zalo-battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+}
+
+.zalo-battery-body {
+  width: 27px;
+  height: 13.5px;
+  border-radius: 4.2px;
+  background: rgba(255, 255, 255, 0.38);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zalo-battery-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #ffffff;
+  border-radius: 3.5px;
+}
+
+.zalo-battery-body.low .zalo-battery-fill {
+  background: #ff453a;
+}
+
+.zalo-battery-pct {
+  position: relative;
+  z-index: 2;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.45px;
+  line-height: 1;
+  color: #0a92f8;
+}
+
+.zalo-battery-body.low .zalo-battery-pct {
+  color: #ffffff;
+}
+
+.zalo-battery-cap {
+  width: 1.8px;
+  height: 4.5px;
+  border-radius: 0 2px 2px 0;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+/* Header */
+.zalo-header {
+  height: 46px;
+  padding: 0 14px 2px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.zalo-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding-right: 10px;
+}
+
+.zalo-back-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.zalo-contact-name {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.zalo-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-shrink: 0;
+}
+
+/* ---------- Chat Area ---------- */
+.zalo-chat-area {
+  flex: 1;
+  background: #e2e9f1;
+  position: relative;
+  overflow: hidden;
+}
+
+.zalo-chat-area.interactive-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.zalo-chat-area.interactive-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.zalo-chat-inner {
+  padding: 10px 10px 26px 10px;
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+/* Sticky / Inline Date Pill */
+.zalo-sticky-date-wrap {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  pointer-events: none;
+}
+
+.zalo-date-row {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 8px;
+  position: relative;
+}
+
+.zalo-date-pill {
+  background: rgba(142, 152, 168, 0.72);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3.5px 12px;
+  border-radius: 999px;
+  line-height: 1.25;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.1px;
+}
+
+.zalo-red-circle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* ---------- Message Row & Grouping ---------- */
+.zalo-msg-row {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.zalo-msg-row.incoming {
+  justify-content: flex-start;
+}
+
+.zalo-msg-row.outgoing {
+  justify-content: flex-end;
+}
+
+.zalo-msg-row.gap-group {
+  margin-top: 4px;
+}
+
+.zalo-msg-row.gap-new {
+  margin-top: 11px;
+}
+
+.zalo-msg-row.after-reaction {
+  margin-top: 19px;
+}
+
+.zalo-avatar-col {
+  width: 28px;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.zalo-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: #cbd5e1;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+.zalo-msg-stack {
+  display: flex;
+  flex-direction: column;
+  max-width: 278px;
+  position: relative;
+}
+
+.zalo-msg-row.outgoing .zalo-msg-stack {
+  align-items: flex-end;
+}
+
+.zalo-msg-row.incoming .zalo-msg-stack {
+  align-items: flex-start;
+}
+
+/* Text Bubble */
+.zalo-bubble {
+  border-radius: 12px;
+  padding: 8px 11px;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: #1c1e21;
+  position: relative;
+  word-break: break-word;
+  min-width: 54px;
+}
+
+.zalo-bubble.has-reaction {
+  min-width: 88px;
+  padding-bottom: 14px;
+}
+
+.zalo-bubble.has-reaction.has-time {
+  padding-bottom: 16px;
+}
+
+.zalo-bubble.has-empty-heart {
+  min-width: 64px;
+  padding-bottom: 12px;
+}
+
+.zalo-bubble.has-empty-heart.has-time {
+  padding-bottom: 15px;
+}
+
+.zalo-msg-row.incoming .zalo-bubble {
+  background: #ffffff;
+  border: 0.5px solid #d7dfe9;
+}
+
+.zalo-msg-row.outgoing .zalo-bubble {
+  background: #d0f0fd;
+  border: 0.5px solid #b5e2f8;
+}
+
+.zalo-bubble-text {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.zalo-phone-blur {
+  display: inline-block;
+  filter: blur(4px);
+  opacity: 0.72;
+  padding: 0 2px;
+  user-select: none;
+}
+
+.zalo-bubble-time {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #7a869a;
+  margin-top: 4px;
+  line-height: 1.1;
+}
+
+/* External Timestamp Pill (for Image & Call) */
+.zalo-ext-time {
+  background: rgba(140, 150, 165, 0.68);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-top: 4px;
+  line-height: 1.2;
+  display: inline-block;
+}
+
+/* Image Message */
+.zalo-image-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+
+.zalo-msg-row.outgoing .zalo-image-wrap {
+  flex-direction: row-reverse;
+}
+
+.zalo-image-box {
+  position: relative;
+  border-radius: 12px;
+  overflow: visible;
+  max-width: 240px;
+}
+
+.zalo-image-media {
+  display: block;
+  max-width: 240px;
+  max-height: 325px;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  background: #cbd5e1;
+}
+
+.zalo-hd-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(0, 0, 0, 0.48);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.3px;
+  line-height: 1.2;
+}
+
+.zalo-share-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Text + Image combined */
+.zalo-text-image-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zalo-msg-row.outgoing .zalo-text-image-pair {
+  align-items: flex-end;
+}
+
+.zalo-msg-row.incoming .zalo-text-image-pair {
+  align-items: flex-start;
+}
+
+/* Call & Missed Call Card */
+.zalo-call-card {
+  width: 176px;
+  border-radius: 12px;
+  position: relative;
+  overflow: visible;
+}
+
+.zalo-msg-row.incoming .zalo-call-card {
+  background: #ffffff;
+  border: 0.5px solid #d7dfe9;
+}
+
+.zalo-msg-row.outgoing .zalo-call-card {
+  background: #d0f0fd;
+  border: 0.5px solid #b5e2f8;
+}
+
+.zalo-call-top {
+  padding: 11px 13px 10px;
+}
+
+.zalo-call-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1c1e21;
+  line-height: 1.25;
+  margin-bottom: 5px;
+}
+
+.zalo-call-card.missed .zalo-call-title {
+  color: #e53935;
+}
+
+.zalo-call-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #6b7687;
+  line-height: 1.2;
+}
+
+.zalo-call-card.missed .zalo-call-sub {
+  color: #e53935;
+}
+
+.zalo-call-btn {
+  border-top: 0.5px solid rgba(0, 0, 0, 0.08);
+  padding: 9px 10px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0084ff;
+  letter-spacing: 0.15px;
+}
+
+/* Reaction Bar (overlapping bottom-right of bubble / image) */
+.zalo-reaction-bar {
+  position: absolute;
+  right: 4px;
+  bottom: -14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 6;
+}
+
+.zalo-reaction-pill {
+  background: #ffffff;
+  border-radius: 999px;
+  height: 20px;
+  padding: 0 6.5px 0 4.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.13);
+  border: 0.5px solid rgba(0, 0, 0, 0.05);
+  font-size: 11px;
+  font-weight: 500;
+  color: #3f4a5a;
+  line-height: 1;
+}
+
+.zalo-reaction-heart-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3.5px rgba(0, 0, 0, 0.14);
+  border: 0.5px solid rgba(0, 0, 0, 0.05);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Delivery Status Pill (✓✓ Đã nhận) */
+.zalo-delivery-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.zalo-delivery-pill {
+  background: rgba(142, 152, 168, 0.72);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  line-height: 1.25;
+}
+
+/* Floating Scroll Down Button */
+.zalo-scroll-down-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+}
+
+/* ---------- Bottom Input Bar + Home Indicator ---------- */
+.zalo-bottom-bar {
+  background: #ffffff;
+  border-top: 0.5px solid #e3e7ed;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.zalo-input-row {
+  height: 46px;
+  padding: 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.zalo-input-placeholder {
+  flex: 1;
+  font-size: 16px;
+  color: #9aa5b4;
+  font-weight: 400;
+}
+
+.zalo-input-icons {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.zalo-home-indicator-wrap {
+  height: 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 7px;
+}
+
+.zalo-home-indicator {
+  width: 134px;
+  height: 5px;
+  border-radius: 999px;
+  background: #111111;
+}
