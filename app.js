@@ -205,7 +205,7 @@
   }
 
   function computeZaloRowHeight(items, cols) {
-    const totalW = 274;
+    const totalW = 286;
     const gap = 2.5;
     const cellW = (totalW - (cols - 1) * gap) / cols;
     const ratios = items.map((src) => {
@@ -608,15 +608,19 @@
     });
   }
 
-  function renderImageMediaBlock(msg) {
+  function renderImageMediaBlock(msg, showTime = false) {
     const imgs = getMessageImages(msg);
+    const timePill = showTime ? `<span class="zalo-ext-time">${escapeHtml(msg.time)}</span>` : '';
     if (imgs.length === 1) {
       return `
         <div class="zalo-image-wrap">
-          <div class="zalo-image-box">
-            <img class="zalo-image-media" src="${imgs[0]}" alt="Image" />
-            ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
-            ${renderReactionHtml(msg)}
+          <div class="zalo-media-col">
+            <div class="zalo-image-box">
+              <img class="zalo-image-media" src="${imgs[0]}" alt="Image" />
+              ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
+              ${renderReactionHtml(msg)}
+            </div>
+            ${timePill}
           </div>
           ${renderShareBtnSvg(false)}
         </div>
@@ -643,9 +647,12 @@
 
     return `
       <div class="zalo-image-wrap">
-        <div class="zalo-album-box">
-          <div class="zalo-album-grid">${rowsHtml}</div>
-          ${renderReactionHtml(msg)}
+        <div class="zalo-media-col">
+          <div class="zalo-album-box">
+            <div class="zalo-album-grid">${rowsHtml}</div>
+            ${renderReactionHtml(msg)}
+          </div>
+          ${timePill}
         </div>
         ${renderShareBtnSvg(true)}
       </div>
@@ -773,16 +780,12 @@
         const timeClass = showTime ? 'has-time' : '';
         contentHtml = `<div class="zalo-bubble ${reactClass} ${timeClass}"><span class="zalo-bubble-text">${formatMessageText(msg.text, msg.blurPhone)}</span>${showTime ? `<span class="zalo-bubble-time">${escapeHtml(msg.time)}</span>` : ''}${renderReactionHtml(msg)}</div>`;
       } else if (msg.type === 'image') {
-        contentHtml = `
-          ${renderImageMediaBlock(msg)}
-          ${showTime ? `<span class="zalo-ext-time">${escapeHtml(msg.time)}</span>` : ''}
-        `;
+        contentHtml = renderImageMediaBlock(msg, showTime);
       } else if (msg.type === 'text_image') {
         contentHtml = `
           <div class="zalo-text-image-pair">
             ${msg.text ? `<div class="zalo-bubble"><span class="zalo-bubble-text">${formatMessageText(msg.text, msg.blurPhone)}</span></div>` : ''}
-            ${renderImageMediaBlock(msg)}
-            ${showTime ? `<span class="zalo-ext-time">${escapeHtml(msg.time)}</span>` : ''}
+            ${renderImageMediaBlock(msg, showTime)}
           </div>
         `;
       } else if (msg.type === 'call' || msg.type === 'missed_call') {
