@@ -195,7 +195,7 @@
 
         <div class="tabs">
           <button class="tab-btn active" data-mode="manual">✍️ Tạo thủ công</button>
-          <button class="tab-btn" data-mode="ai">🤖 Tạo bằng AI (Sau)</button>
+          <button class="tab-btn" data-mode="ai">📥 Cover Ảnh / File .txt</button>
         </div>
 
         <!-- Manual Composer -->
@@ -317,13 +317,17 @@
           </div>
         </div>
 
-        <!-- AI Placeholder -->
+        <!-- AI / Cover Shortcut -->
         <div id="composer-ai" class="ai-placeholder hidden">
-          <h4>🤖 Tạo kịch bản hội thoại bằng AI</h4>
+          <h4>📥 Cover giống hệt từ Ảnh / File .txt / Kịch bản</h4>
           <p>
-            Tính năng kết nối AI tự động viết kịch bản feedback theo sản phẩm, độ tuổi khách hàng và tự chia thành 2–4 màn hình đang được chuẩn bị cho giai đoạn tiếp theo.
+            Kéo thả ảnh feedback cũ (để AI tự đọc & dựng lại nét @3x hoặc soi đồ tay), hoặc kéo thả file <code>.txt</code> / dán đoạn văn bản hội thoại để tự động dựng đủ màn hình.
           </p>
-          <button type="button" class="btn btn-sm" id="btn-back-manual">← Quay lại tạo thủ công</button>
+          <div class="row-inline" style="flex-wrap: wrap; justify-content: center;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-trace-img">🖼 Ném ảnh để Cover</button>
+            <button type="button" class="btn btn-success btn-sm" id="btn-open-trace-script">📝 Ném file .txt / Văn bản</button>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-back-manual">← Quay lại nhập tay từng tin</button>
         </div>
       </section>
 
@@ -435,6 +439,12 @@
 
       <!-- Tab Script -->
       <div id="trace-pane-script" class="trace-pane hidden">
+        <div class="dropzone" id="script-dropzone" style="padding: 12px 14px; margin-bottom: 10px;">
+          <input type="file" id="script-file-input" accept=".txt,.md,.csv,text/plain" class="hidden" />
+          <div style="font-size: 12.5px; font-weight: 600;">📄 Kéo thả file <code>.txt</code> kịch bản vào đây hoặc bấm chọn file</div>
+          <div class="hint" id="script-file-name">Hoặc dán trực tiếp đoạn văn bản hội thoại vào ô bên dưới</div>
+        </div>
+
         <div class="row-inline" style="justify-content: space-between; margin-bottom: 6px;">
           <span class="hint">Cú pháp: <code>Khách: ...</code> / <code>Mình: ...</code> • <code>--- Màn 2 | 28/10/2025 ---</code> • <code>[ảnh HD]</code> • <code>[gọi video 3 phút 13 giây]</code> • <code>[gọi nhỡ]</code> • <code>[tim]</code> • <code>[che sdt]</code></span>
           <button type="button" class="btn btn-sm" id="btn-fill-sample-script">Điền mẫu</button>

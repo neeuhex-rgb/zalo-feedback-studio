@@ -1880,10 +1880,24 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
     }
   }
 
-  function openTraceModal() {
+  function openTraceModal(defaultTab = 'image') {
     document.getElementById('trace-modal').classList.remove('hidden');
     const savedKey = localStorage.getItem('zalo_studio_gemini_key') || '';
     document.getElementById('gemini-api-key').value = savedKey;
+    const tabBtn = document.querySelector(`[data-trace-tab="${defaultTab}"]`);
+    if (tabBtn) tabBtn.click();
+  }
+
+  function loadScriptFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById('trace-script-input').value = String(reader.result || '');
+      const nameEl = document.getElementById('script-file-name');
+      if (nameEl) nameEl.textContent = `Đã nạp file: ${file.name} — bấm "✨ Dựng ngay từ kịch bản" bên dưới`;
+      showToast(`Đã đọc file ${file.name}`);
+    };
+    reader.readAsText(file, 'utf-8');
   }
 
   function closeTraceModal() {
@@ -2312,8 +2326,43 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
     });
 
     // Trace Modal & Reference Panel
-    document.getElementById('btn-open-trace').addEventListener('click', openTraceModal);
+    document.getElementById('btn-open-trace').addEventListener('click', () => openTraceModal('image'));
+    document.getElementById('btn-open-trace-img').addEventListener('click', () => openTraceModal('image'));
+    document.getElementById('btn-open-trace-script').addEventListener('click', () => openTraceModal('script'));
     document.getElementById('btn-close-trace').addEventListener('click', closeTraceModal);
+
+    // Script .txt file dropzone
+    const scriptDropzone = document.getElementById('script-dropzone');
+    const scriptFileInput = document.getElementById('script-file-input');
+    scriptDropzone.addEventListener('click', () => scriptFileInput.click());
+    scriptFileInput.addEventListener('change', (e) => loadScriptFile(e.target.files?.[0]));
+    scriptDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      scriptDropzone.classList.add('dragover');
+    });
+    scriptDropzone.addEventListener('dragleave', () => scriptDropzone.classList.remove('dragover'));
+    scriptDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      scriptDropzone.classList.remove('dragover');
+      loadScriptFile(e.dataTransfer?.files?.[0]);
+    });
+
+    // Global drag & drop anywhere on window: drop image -> Image Cover tab; drop .txt/.md -> Script tab
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      if (e.target.closest('#trace-dropzone') || e.target.closest('#script-dropzone')) return;
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (file.type.startsWith('image/')) {
+        openTraceModal('image');
+        setTraceImageFile(file);
+        showToast(`Đã nhận ảnh "${file.name}" — chọn Đồ tay hoặc AI Cover @3x!`);
+      } else if (file.type === 'text/plain' || /\.(txt|md|csv)$/i.test(file.name)) {
+        openTraceModal('script');
+        loadScriptFile(file);
+      }
+    });
     document.getElementById('trace-modal').addEventListener('click', (e) => {
       if (e.target.id === 'trace-modal') closeTraceModal();
     });
