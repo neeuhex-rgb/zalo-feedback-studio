@@ -227,21 +227,19 @@
             <textarea id="msg-text" class="textarea" placeholder="Nhập nội dung tin nhắn... (Nhấn Cmd/Ctrl + Enter để thêm nhanh)"></textarea>
           </div>
 
-          <!-- Image input -->
+          <!-- Image input (supports 1 or multiple images: 2, 3, 4, 5, 6+) -->
           <div class="field hidden" id="field-msg-image">
-            <label>Chọn hình ảnh</label>
-            <div class="row-inline">
-              <button type="button" class="btn btn-sm" id="btn-pick-msg-img">🖼 Tải ảnh từ máy</button>
+            <label>Chọn hình ảnh (chọn 1 hoặc nhiều ảnh: 2, 3, 4, 5, 6+)</label>
+            <div class="row-inline" style="flex-wrap: wrap;">
+              <button type="button" class="btn btn-sm" id="btn-pick-msg-img">🖼 Chọn / Thêm ảnh</button>
+              <button type="button" class="btn btn-danger btn-sm hidden" id="btn-clear-msg-imgs">Xóa ảnh</button>
               <label class="checkbox-label">
                 <input type="checkbox" id="msg-img-hd" />
                 Gắn mác HD
               </label>
-              <input type="file" id="input-msg-img" accept="image/*" class="hidden" />
+              <input type="file" id="input-msg-img" accept="image/*" multiple class="hidden" />
             </div>
-            <div id="msg-img-preview-wrap" class="hidden" style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
-              <img id="msg-img-preview" style="height: 54px; border-radius: 6px; border: 1px solid #334155;" alt="Preview" />
-              <span class="hint" id="msg-img-name">Đã chọn ảnh</span>
-            </div>
+            <div id="msg-img-preview-wrap" class="hidden" style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;"></div>
           </div>
 
           <!-- Call inputs -->

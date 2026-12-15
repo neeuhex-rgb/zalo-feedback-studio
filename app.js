@@ -191,7 +191,7 @@
   let composerState = {
     sender: 'customer',
     editingId: null,
-    pendingImageDataUrl: null,
+    pendingImages: [], // array of dataUrls (supports 1 or multiple images)
   };
 
   function getDisplayName() {
@@ -503,13 +503,118 @@
     </svg>`;
   }
 
-  function renderShareBtnSvg() {
-    // Crisp vector Zalo forward/share arrow (rounded plump curve)
-    return `<div class="zalo-share-btn">
+  function renderShareBtnSvg(isMulti = false) {
+    // Crisp vector Zalo forward/share arrow (+ 3-dot button below when >= 2 images)
+    const shareBtn = `<div class="zalo-share-btn">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="#1c1e21">
         <path d="M13.6 5.6c0-.95 1.12-1.45 1.82-.82l5.9 5.3c.5.45.5 1.24 0 1.69l-5.9 5.3c-.7.63-1.82.13-1.82-.82v-2.4c-3.95-.05-6.6 1.2-8.7 3.75-.45.55-1.35.15-1.22-.55.9-4.95 4.2-8.55 9.92-9.05V5.6z"/>
       </svg>
     </div>`;
+    if (!isMulti) return shareBtn;
+    const moreBtn = `<div class="zalo-share-btn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="#1c1e21">
+        <circle cx="6" cy="12" r="2"/>
+        <circle cx="12" cy="12" r="2"/>
+        <circle cx="18" cy="12" r="2"/>
+      </svg>
+    </div>`;
+    return `<div class="zalo-share-col">${shareBtn}${moreBtn}</div>`;
+  }
+
+  function getMessageImages(msg) {
+    if (Array.isArray(msg.images) && msg.images.length > 0) return msg.images;
+    if (msg.image) return [msg.image];
+    return [createSamplePhotoSvg('Chưa chọn ảnh', 'Bấm Sửa để tải ảnh', '#64748b', '#334155')];
+  }
+
+  /**
+   * Authentic Zalo iOS multi-photo grid rows:
+   * - 2 photos: [2] (tall)
+   * - 3 photos: [3]
+   * - 4 photos: [2, 2]
+   * - 5 photos: [2, 3]
+   * - 6 photos: [3, 3]
+   * - 7+ photos: rows of 3 (with top row of 2 if count % 3 === 2)
+   */
+  function buildZaloAlbumRows(imgs) {
+    const n = imgs.length;
+    if (n === 2) return [{ items: imgs, cols: 2, height: 210 }];
+    if (n === 3) return [{ items: imgs, cols: 3, height: 136 }];
+    if (n === 4) {
+      return [
+        { items: imgs.slice(0, 2), cols: 2, height: 168 },
+        { items: imgs.slice(2, 4), cols: 2, height: 168 },
+      ];
+    }
+    if (n === 5) {
+      return [
+        { items: imgs.slice(0, 2), cols: 2, height: 168 },
+        { items: imgs.slice(2, 5), cols: 3, height: 118 },
+      ];
+    }
+    if (n === 6) {
+      return [
+        { items: imgs.slice(0, 3), cols: 3, height: 132 },
+        { items: imgs.slice(3, 6), cols: 3, height: 132 },
+      ];
+    }
+    // 7+ images
+    const rows = [];
+    let idx = 0;
+    if (n % 3 === 2) {
+      rows.push({ items: imgs.slice(0, 2), cols: 2, height: 150 });
+      idx = 2;
+    }
+    while (idx < n) {
+      const chunk = imgs.slice(idx, idx + 3);
+      rows.push({ items: chunk, cols: chunk.length, height: chunk.length === 3 ? 116 : 150 });
+      idx += chunk.length;
+    }
+    return rows;
+  }
+
+  function renderImageMediaBlock(msg) {
+    const imgs = getMessageImages(msg);
+    if (imgs.length === 1) {
+      return `
+        <div class="zalo-image-wrap">
+          <div class="zalo-image-box">
+            <img class="zalo-image-media" src="${imgs[0]}" alt="Image" />
+            ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
+            ${renderReactionHtml(msg)}
+          </div>
+          ${renderShareBtnSvg(false)}
+        </div>
+      `;
+    }
+
+    const rows = buildZaloAlbumRows(imgs);
+    const rowsHtml = rows
+      .map(
+        (r) => `
+      <div class="zalo-album-row cols-${r.cols}" style="height:${r.height}px;">
+        ${r.items
+          .map(
+            (src) => `
+          <div class="zalo-album-cell">
+            <img src="${src}" alt="" />
+            ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
+          </div>`
+          )
+          .join('')}
+      </div>`
+      )
+      .join('');
+
+    return `
+      <div class="zalo-image-wrap">
+        <div class="zalo-album-box">
+          <div class="zalo-album-grid">${rowsHtml}</div>
+          ${renderReactionHtml(msg)}
+        </div>
+        ${renderShareBtnSvg(true)}
+      </div>
+    `;
   }
 
   function renderCallCardHtml(msg) {
@@ -633,31 +738,15 @@
         const timeClass = showTime ? 'has-time' : '';
         contentHtml = `<div class="zalo-bubble ${reactClass} ${timeClass}"><span class="zalo-bubble-text">${formatMessageText(msg.text, msg.blurPhone)}</span>${showTime ? `<span class="zalo-bubble-time">${escapeHtml(msg.time)}</span>` : ''}${renderReactionHtml(msg)}</div>`;
       } else if (msg.type === 'image') {
-        const imgSrc = msg.image || createSamplePhotoSvg('Chưa chọn ảnh', 'Bấm Sửa để tải ảnh', '#64748b', '#334155');
         contentHtml = `
-          <div class="zalo-image-wrap">
-            <div class="zalo-image-box">
-              <img class="zalo-image-media" src="${imgSrc}" alt="Image" />
-              ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
-              ${renderReactionHtml(msg)}
-            </div>
-            ${renderShareBtnSvg()}
-          </div>
+          ${renderImageMediaBlock(msg)}
           ${showTime ? `<span class="zalo-ext-time">${escapeHtml(msg.time)}</span>` : ''}
         `;
       } else if (msg.type === 'text_image') {
-        const imgSrc = msg.image || createSamplePhotoSvg('Chưa chọn ảnh', 'Bấm Sửa để tải ảnh', '#64748b', '#334155');
         contentHtml = `
           <div class="zalo-text-image-pair">
             ${msg.text ? `<div class="zalo-bubble"><span class="zalo-bubble-text">${formatMessageText(msg.text, msg.blurPhone)}</span></div>` : ''}
-            <div class="zalo-image-wrap">
-              <div class="zalo-image-box">
-                <img class="zalo-image-media" src="${imgSrc}" alt="Image" />
-                ${msg.isHd ? '<span class="zalo-hd-badge">HD</span>' : ''}
-                ${renderReactionHtml(msg)}
-              </div>
-              ${renderShareBtnSvg()}
-            </div>
+            ${renderImageMediaBlock(msg)}
             ${showTime ? `<span class="zalo-ext-time">${escapeHtml(msg.time)}</span>` : ''}
           </div>
         `;
@@ -886,10 +975,12 @@
               ? '<span class="badge-role me">Mình</span>'
               : '<span class="badge-role customer">Khách</span>';
 
+          const imgCount = Array.isArray(m.images) && m.images.length ? m.images.length : m.image ? 1 : 0;
+          const imgLabel = imgCount > 1 ? `🖼 ${imgCount} ảnh` : '🖼 Ảnh';
           const typeMap = {
             text: '',
-            image: '🖼 Ảnh',
-            text_image: '🖼 Tin + Ảnh',
+            image: imgLabel,
+            text_image: `${imgLabel} + Tin`,
             call: `📞 ${m.callKind === 'audio' ? 'Gọi thoại' : 'Gọi video'} (${m.duration || ''})`,
             missed_call: `📵 ${m.callKind === 'audio' ? 'Gọi thoại nhỡ' : 'Gọi video nhỡ'}`,
             date: '',
@@ -1015,11 +1106,28 @@
     document.getElementById('msg-time').disabled = randomChecked && !composerState.editingId;
   }
 
+  function renderPendingImagesPreview() {
+    const wrap = document.getElementById('msg-img-preview-wrap');
+    const clearBtn = document.getElementById('btn-clear-msg-imgs');
+    const list = composerState.pendingImages || [];
+    wrap.classList.toggle('hidden', list.length === 0);
+    if (clearBtn) clearBtn.classList.toggle('hidden', list.length === 0);
+
+    wrap.innerHTML = list
+      .map(
+        (src, i) => `
+      <div style="position:relative;display:inline-block;">
+        <img src="${src}" style="width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid #334155;display:block;" alt="" />
+        <button type="button" data-remove-pending-img="${i}" style="position:absolute;top:-5px;right:-5px;width:17px;height:17px;border-radius:50%;border:none;background:#ef4444;color:#fff;font-size:10px;cursor:pointer;line-height:1;">✕</button>
+      </div>`
+      )
+      .join('');
+  }
+
   function resetComposer() {
     composerState.editingId = null;
-    composerState.pendingImageDataUrl = null;
+    composerState.pendingImages = [];
     document.getElementById('msg-text').value = '';
-    document.getElementById('msg-img-preview-wrap').classList.add('hidden');
     document.getElementById('input-msg-img').value = '';
     document.getElementById('msg-img-hd').checked = false;
     document.getElementById('msg-reaction').value = 'none';
@@ -1027,6 +1135,7 @@
     document.getElementById('msg-blur-phone').checked = false;
     document.getElementById('btn-submit-msg').textContent = '+ Thêm tin nhắn';
     document.getElementById('btn-cancel-edit').classList.add('hidden');
+    renderPendingImagesPreview();
     syncComposerFields();
   }
 
@@ -1069,12 +1178,21 @@
     if (composerState.editingId) {
       const idx = screen.messages.findIndex((m) => m.id === composerState.editingId);
       if (idx !== -1) {
-        payload.image = composerState.pendingImageDataUrl || screen.messages[idx].image || null;
+        const imgs = composerState.pendingImages.length
+          ? [...composerState.pendingImages]
+          : Array.isArray(screen.messages[idx].images)
+          ? screen.messages[idx].images
+          : screen.messages[idx].image
+          ? [screen.messages[idx].image]
+          : [];
+        payload.images = imgs;
+        payload.image = imgs[0] || null;
         screen.messages[idx] = payload;
       }
       showToast('Đã cập nhật tin nhắn');
     } else {
-      payload.image = composerState.pendingImageDataUrl || null;
+      payload.images = [...composerState.pendingImages];
+      payload.image = payload.images[0] || null;
       screen.messages.push(payload);
 
       // Auto-paginate in Multi-screen mode when current screen overflows its 684px chat viewport
@@ -1123,7 +1241,7 @@
 
     composerState.editingId = msg.id;
     composerState.sender = msg.from || 'customer';
-    composerState.pendingImageDataUrl = msg.image || null;
+    composerState.pendingImages = Array.isArray(msg.images) && msg.images.length ? [...msg.images] : msg.image ? [msg.image] : [];
 
     document.querySelectorAll('.sender-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.sender === composerState.sender);
@@ -1139,12 +1257,7 @@
     document.getElementById('msg-call-kind').value = msg.callKind || 'video';
     document.getElementById('msg-call-duration').value = msg.duration || '3 phút 13 giây';
 
-    if (msg.image) {
-      document.getElementById('msg-img-preview').src = msg.image;
-      document.getElementById('msg-img-preview-wrap').classList.remove('hidden');
-    } else {
-      document.getElementById('msg-img-preview-wrap').classList.add('hidden');
-    }
+    renderPendingImagesPreview();
 
     document.getElementById('btn-submit-msg').textContent = '💾 Lưu thay đổi';
     document.getElementById('btn-cancel-edit').classList.remove('hidden');
@@ -1975,17 +2088,38 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       document.getElementById('input-msg-img').click();
     });
 
+    document.getElementById('btn-clear-msg-imgs').addEventListener('click', () => {
+      composerState.pendingImages = [];
+      document.getElementById('input-msg-img').value = '';
+      renderPendingImagesPreview();
+    });
+
+    document.getElementById('msg-img-preview-wrap').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-pending-img]');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.removePendingImg, 10);
+      composerState.pendingImages.splice(idx, 1);
+      renderPendingImagesPreview();
+    });
+
     document.getElementById('input-msg-img').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        composerState.pendingImageDataUrl = reader.result;
-        document.getElementById('msg-img-preview').src = reader.result;
-        document.getElementById('msg-img-name').textContent = file.name;
-        document.getElementById('msg-img-preview-wrap').classList.remove('hidden');
-      };
-      reader.readAsDataURL(file);
+      const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+      if (!files.length) return;
+      Promise.all(
+        files.map(
+          (file) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.readAsDataURL(file);
+            })
+        )
+      ).then((results) => {
+        composerState.pendingImages.push(...results);
+        document.getElementById('input-msg-img').value = '';
+        renderPendingImagesPreview();
+        showToast(`Đã chọn ${composerState.pendingImages.length} ảnh`);
+      });
     });
 
     document.getElementById('btn-random-duration').addEventListener('click', () => {

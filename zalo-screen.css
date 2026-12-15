@@ -395,16 +395,79 @@
   line-height: 1.2;
 }
 
+.zalo-share-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .zalo-share-btn {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+/* Multi-image Zalo iOS Collage Grid (2, 3, 4, 5, 6+ photos) */
+.zalo-album-box {
+  position: relative;
+  width: 274px;
+  overflow: visible;
+}
+
+.zalo-album-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 0.5px solid rgba(0, 0, 0, 0.06);
+  background: #e2e9f1;
+}
+
+.zalo-album-row {
+  display: grid;
+  gap: 2.5px;
+  width: 100%;
+}
+
+.zalo-album-row.cols-1 {
+  grid-template-columns: 1fr;
+}
+
+.zalo-album-row.cols-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.zalo-album-row.cols-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.zalo-album-cell {
+  position: relative;
+  overflow: hidden;
+  background: #cbd5e1;
+}
+
+.zalo-album-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.zalo-album-cell .zalo-hd-badge {
+  top: 6px;
+  left: 6px;
+  font-size: 9.5px;
+  padding: 1px 4.5px;
 }
 
 /* Text + Image combined */
