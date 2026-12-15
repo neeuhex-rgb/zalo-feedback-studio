@@ -187,6 +187,48 @@
 
   let capturedFrames = []; // [{ id, dataUrl, width, height }]
   let lastPhoneScrollTop = 0;
+  const imageRatioCache = new Map(); // src -> naturalWidth / naturalHeight
+
+  function preloadImageRatio(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(0.75);
+      if (imageRatioCache.has(src)) return resolve(imageRatioCache.get(src));
+      const img = new Image();
+      img.onload = () => {
+        const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0.75;
+        imageRatioCache.set(src, ratio);
+        resolve(ratio);
+      };
+      img.onerror = () => resolve(0.75);
+      img.src = src;
+    });
+  }
+
+  function computeZaloRowHeight(items, cols) {
+    const totalW = 274;
+    const gap = 2.5;
+    const cellW = (totalW - (cols - 1) * gap) / cols;
+    const ratios = items.map((src) => {
+      if (!imageRatioCache.has(src)) {
+        preloadImageRatio(src).then(() => renderAll());
+        return 0.78;
+      }
+      return imageRatioCache.get(src);
+    });
+    const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+
+    // Square photos (~1:1) -> exact square cells (like screenshot 2)
+    if (avgRatio >= 0.88 && avgRatio <= 1.15) {
+      return Math.round(cellW);
+    }
+    // Landscape photos -> wide cells clamped nicely
+    if (avgRatio > 1.15) {
+      return Math.round(Math.max(cellW * 0.62, Math.min(cellW * 0.92, cellW / avgRatio)));
+    }
+    // Portrait photos -> tall cells clamped like Zalo iOS (3:4 -> ~1.33x)
+    const maxPortraitFactor = cols === 2 ? 1.46 : 1.42;
+    return Math.round(Math.max(cellW * 1.1, Math.min(cellW * maxPortraitFactor, cellW / avgRatio)));
+  }
 
   let composerState = {
     sender: 'customer',
@@ -538,39 +580,32 @@
    */
   function buildZaloAlbumRows(imgs) {
     const n = imgs.length;
-    if (n === 2) return [{ items: imgs, cols: 2, height: 210 }];
-    if (n === 3) return [{ items: imgs, cols: 3, height: 136 }];
-    if (n === 4) {
-      return [
-        { items: imgs.slice(0, 2), cols: 2, height: 168 },
-        { items: imgs.slice(2, 4), cols: 2, height: 168 },
-      ];
+    let groups = [];
+    if (n === 2) groups = [imgs];
+    else if (n === 3) groups = [imgs];
+    else if (n === 4) groups = [imgs.slice(0, 2), imgs.slice(2, 4)];
+    else if (n === 5) groups = [imgs.slice(0, 2), imgs.slice(2, 5)];
+    else if (n === 6) groups = [imgs.slice(0, 3), imgs.slice(3, 6)];
+    else {
+      let idx = 0;
+      if (n % 3 === 2) {
+        groups.push(imgs.slice(0, 2));
+        idx = 2;
+      }
+      while (idx < n) {
+        groups.push(imgs.slice(idx, idx + 3));
+        idx += 3;
+      }
     }
-    if (n === 5) {
-      return [
-        { items: imgs.slice(0, 2), cols: 2, height: 168 },
-        { items: imgs.slice(2, 5), cols: 3, height: 118 },
-      ];
-    }
-    if (n === 6) {
-      return [
-        { items: imgs.slice(0, 3), cols: 3, height: 132 },
-        { items: imgs.slice(3, 6), cols: 3, height: 132 },
-      ];
-    }
-    // 7+ images
-    const rows = [];
-    let idx = 0;
-    if (n % 3 === 2) {
-      rows.push({ items: imgs.slice(0, 2), cols: 2, height: 150 });
-      idx = 2;
-    }
-    while (idx < n) {
-      const chunk = imgs.slice(idx, idx + 3);
-      rows.push({ items: chunk, cols: chunk.length, height: chunk.length === 3 ? 116 : 150 });
-      idx += chunk.length;
-    }
-    return rows;
+
+    return groups.map((items) => {
+      const cols = items.length;
+      return {
+        items,
+        cols,
+        height: computeZaloRowHeight(items, cols),
+      };
+    });
   }
 
   function renderImageMediaBlock(msg) {
@@ -2110,7 +2145,10 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
           (file) =>
             new Promise((resolve) => {
               const reader = new FileReader();
-              reader.onload = () => resolve(reader.result);
+              reader.onload = async () => {
+                await preloadImageRatio(reader.result);
+                resolve(reader.result);
+              };
               reader.readAsDataURL(file);
             })
         )
