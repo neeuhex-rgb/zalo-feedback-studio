@@ -1756,6 +1756,28 @@
     showToast(`✅ Đã dựng ${parsedScreens.length} màn hình nét @3x từ kịch bản!`);
   }
 
+  async function pickBestGeminiModel(apiKey) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) return 'gemini-2.0-flash';
+      const data = await res.json();
+      const models = (data.models || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''));
+
+      // Prefer newest stable Flash models (skip tts/image-gen/embedding/lite-only if full flash exists)
+      const flashCandidates = models
+        .filter((n) => /gemini/i.test(n) && /flash/i.test(n) && !/(tts|image|audio|embedding|thinking-exp-01)/i.test(n))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+
+      if (flashCandidates.length) return flashCandidates[0];
+      const anyGemini = models.find((n) => /^gemini-/i.test(n) && !/(embedding|tts|imagen)/i.test(n));
+      return anyGemini || 'gemini-2.0-flash';
+    } catch (_) {
+      return 'gemini-2.0-flash';
+    }
+  }
+
   async function runGeminiTraceFromImage() {
     if (!traceImageDataUrl) {
       showToast('Đại ca chọn hoặc dán ảnh feedback vào trước nhé!');
@@ -1763,7 +1785,7 @@
     }
     const apiKey = document.getElementById('gemini-api-key').value.trim();
     if (!apiKey) {
-      showToast('Chưa có Gemini API Key — đại ca có thể nhập key hoặc bấm "Mở ảnh song song để đồ tay"!');
+      showToast('Chưa có Gemini API Key — đại ca có thể dùng nút "🔍 OCR Miễn phí" không cần key!');
       return;
     }
     localStorage.setItem('zalo_studio_gemini_key', apiKey);
@@ -1771,9 +1793,11 @@
     const btn = document.getElementById('btn-trace-ai-run');
     const origLabel = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '⏳ AI đang đọc ảnh & dựng lại @3x...';
+    btn.textContent = '⏳ Đang chọn model & đọc ảnh...';
 
     try {
+      const modelName = await pickBestGeminiModel(apiKey);
+      btn.textContent = `⏳ AI (${modelName}) đang đọc...`;
       const [meta, base64Data] = traceImageDataUrl.split(',');
       const mimeType = (meta.match(/data:([^;]+);/) || [])[1] || 'image/jpeg';
 
@@ -1804,7 +1828,7 @@ Hãy đọc kỹ ảnh chụp (có thể gồm 1 hoặc nhiều màn hình ghép
 }
 Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số điện thoại, đặt blurPhone: true. Giữ nguyên văn phong tự nhiên của khách hàng và shop.`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1874,6 +1898,171 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
     } catch (err) {
       console.error(err);
       showToast('❌ Lỗi AI đọc ảnh: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+
+  function loadTesseractScript() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = () => resolve(window.Tesseract);
+      s.onerror = () => reject(new Error('Không tải được bộ OCR Tesseract.js (cần có mạng ở lần quét đầu tiên)'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function runFreeOcrFromImage() {
+    if (!traceImageDataUrl) {
+      showToast('Đại ca chọn hoặc dán ảnh feedback vào trước nhé!');
+      return;
+    }
+    const btn = document.getElementById('btn-trace-ocr-free');
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang tải OCR tiếng Việt...';
+
+    try {
+      const Tesseract = await loadTesseractScript();
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = traceImageDataUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+
+      btn.textContent = '⏳ Đang quét chữ (0%)...';
+      const { data } = await Tesseract.recognize(traceImageDataUrl, 'vie', {
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            btn.textContent = `⏳ Đang quét (${Math.round((m.progress || 0) * 100)}%)...`;
+          }
+        },
+      });
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const lines = (data.lines || [])
+        .map((l) => ({
+          text: String(l.text || '').replace(/\s+/g, ' ').trim(),
+          bbox: l.bbox,
+        }))
+        .filter((l) => l.text.length >= 2);
+
+      // Classify each OCR line by sampling background color around its bbox
+      const messages = [];
+      let detectedName = '';
+      let detectedDate = '';
+      let curBubble = null;
+
+      function sampleBgKind(bbox) {
+        const x0 = Math.max(0, Math.floor(bbox.x0));
+        const y0 = Math.max(0, Math.floor(bbox.y0));
+        const x1 = Math.min(W - 1, Math.ceil(bbox.x1));
+        const y1 = Math.min(H - 1, Math.ceil(bbox.y1));
+        // Sample border pixels around the line
+        let blueHeader = 0;
+        let lightBlueOut = 0;
+        let whiteIn = 0;
+        let total = 0;
+        const stepX = Math.max(2, Math.floor((x1 - x0) / 10));
+        for (let x = x0; x <= x1; x += stepX) {
+          for (const y of [Math.max(0, y0 - 2), Math.min(H - 1, y1 + 2)]) {
+            const p = ctx.getImageData(x, y, 1, 1).data;
+            const [r, g, b] = [p[0], p[1], p[2]];
+            total++;
+            if (b > 200 && r < 60 && g > 110) blueHeader++;
+            else if (b > 235 && g > 225 && r >= 185 && r <= 232 && b - r >= 18) lightBlueOut++;
+            else if (r > 240 && g > 240 && b > 240) whiteIn++;
+          }
+        }
+        if (blueHeader > total * 0.3) return 'header';
+        if (lightBlueOut > whiteIn && lightBlueOut >= 2) return 'me';
+        if (whiteIn >= 2) return 'customer';
+        // Fallback by horizontal position
+        const cx = (x0 + x1) / 2;
+        return cx > W * 0.56 ? 'me' : 'customer';
+      }
+
+      for (const line of lines) {
+        const yRatio = line.bbox.y0 / H;
+        if (yRatio < 0.055 || yRatio > 0.91) continue; // skip status bar & bottom input bar
+        if (/^Tin nhắn$/i.test(line.text)) continue;
+
+        const kind = sampleBgKind(line.bbox);
+        if (kind === 'header' || yRatio < 0.115) {
+          if (!detectedName && line.text.length >= 2) {
+            detectedName = line.text.replace(/^[<\s]+/, '').trim();
+          }
+          continue;
+        }
+
+        const dateM = line.text.match(/\b(\d{1,2}\/\d{1,2}\/\d{2,4})\b/);
+        if (dateM && line.text.length <= 16) {
+          if (!detectedDate) detectedDate = dateM[1];
+          continue;
+        }
+
+        const timeOnly = line.text.match(/^(\d{1,2}:\d{2})$/);
+        if (timeOnly && curBubble) {
+          curBubble.time = timeOnly[1];
+          continue;
+        }
+
+        // Merge consecutive lines close vertically with the same sender into 1 bubble
+        const lineHeight = Math.max(12, line.bbox.y1 - line.bbox.y0);
+        if (
+          curBubble &&
+          curBubble.from === kind &&
+          line.bbox.y0 - curBubble._y1 < lineHeight * 1.15
+        ) {
+          curBubble.text += ' ' + line.text;
+          curBubble._y1 = line.bbox.y1;
+        } else {
+          curBubble = {
+            id: uid(),
+            from: kind,
+            type: 'text',
+            text: line.text,
+            time: generateNextRandomTime(messages.length ? messages[messages.length - 1].time : null),
+            timeMode: 'auto',
+            reaction: 'none',
+            reactionCount: 1,
+            blurPhone: /\b0\d{8,10}\b/.test(line.text),
+            _y1: line.bbox.y1,
+          };
+          messages.push(curBubble);
+        }
+      }
+
+      if (!messages.length) {
+        throw new Error('OCR không đọc được dòng chữ rõ nào từ ảnh này (ảnh quá nhỏ hoặc mờ).');
+      }
+
+      if (detectedName) applyContactFromLine(detectedName);
+      const scr = createEmptyScreen(detectedDate || '24/10/2025');
+      scr.messages = messages.map(({ _y1, ...rest }) => rest);
+
+      state.screens = [scr];
+      state.activeScreenIndex = 0;
+      openRefPanelWithImage(traceImageDataUrl);
+      closeTraceModal();
+      resetComposer();
+      renderAll();
+      document.getElementById('preview-scroll').scrollLeft = 0;
+      showToast(`✅ OCR miễn phí đã đọc ${scr.messages.length} tin nhắn (đại ca kiểm tra lại dấu tiếng Việt nhé)!`);
+    } catch (err) {
+      console.error(err);
+      showToast('❌ Lỗi OCR: ' + err.message);
     } finally {
       btn.disabled = false;
       btn.textContent = origLabel;
@@ -2415,6 +2604,7 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       showToast('Đã mở ảnh gốc song song bên cạnh để đại ca đồ lại');
     });
 
+    document.getElementById('btn-trace-ocr-free').addEventListener('click', runFreeOcrFromImage);
     document.getElementById('btn-trace-ai-run').addEventListener('click', runGeminiTraceFromImage);
 
     document.getElementById('btn-close-ref').addEventListener('click', () => {
