@@ -892,7 +892,7 @@
 
     const chatInnerStyle = interactiveScroll
       ? `padding-top: ${topPad}px;`
-      : `transform: translateY(-${Number(screen.scrollOffset) || 0}px); padding-top: ${topPad}px;`;
+      : `transform: translateY(-${(Number(screen.autoBottomOffset) || 0) + (Number(screen.scrollOffset) || 0)}px); padding-top: ${topPad}px;`;
 
     return `
       <div class="zalo-phone" data-screen-index="${screenIdx}">
@@ -1039,6 +1039,49 @@
     }
 
     pages.push({ ...curMeta, messages: curMsgs });
+
+    // Anchor the last auto-split page to the bottom of the conversation (just like scrolling to the end on a real iPhone)
+    // so the final message sits right above the input bar instead of floating mid-screen with empty gray space below.
+    if (pages.length >= 2) {
+      // Find the continuous segment starting after the last explicit page_break (or from index 0)
+      let segStart = 0;
+      for (let i = allMsgs.length - 1; i >= 0; i--) {
+        if (allMsgs[i].type === 'page_break') {
+          segStart = i + 1;
+          break;
+        }
+      }
+      const segMsgs = allMsgs.slice(segStart).filter((m) => m.type !== 'page_break');
+      const lastPage = pages[pages.length - 1];
+      const lastPageUsedH = lastPage.messages.reduce((sum, m) => sum + (heights.get(m.id) || 52), 0);
+
+      // Only bottom-anchor when the last page is part of an auto-split segment and is not already full
+      if (segMsgs.length > lastPage.messages.length && lastPageUsedH < maxChatH * 0.88) {
+        // Measure exact rendered height of the continuous segment inside the last page's layout
+        const lastTopPad = lastPage.stickyDate ? (lastPage.dateOverlap === 'subtle' ? 18 : 38) : 10;
+        const sandbox = document.createElement('div');
+        sandbox.style.position = 'fixed';
+        sandbox.style.left = '-99999px';
+        sandbox.style.top = '0';
+        sandbox.style.visibility = 'hidden';
+        const lastMsg = segMsgs[segMsgs.length - 1];
+        const lastHasReact = Boolean(lastMsg && lastMsg.reaction && lastMsg.reaction !== 'none');
+        sandbox.innerHTML = `<div class="zalo-phone"><div class="zalo-chat-area"><div class="zalo-chat-inner" style="padding-top:${lastTopPad}px;">${
+          renderMessagesListHtml(segMsgs) + renderDeliveryHtml(lastPage.deliveryStatus, lastHasReact)
+        }</div></div></div>`;
+        document.body.appendChild(sandbox);
+        const inner = sandbox.querySelector('.zalo-chat-inner');
+        const segTotalH = inner ? inner.scrollHeight : 0;
+        document.body.removeChild(sandbox);
+
+        const chatViewportH = 684; // 844 - 92(top) - 68(bottom)
+        if (segTotalH > chatViewportH) {
+          lastPage.messages = segMsgs;
+          lastPage.autoBottomOffset = Math.max(0, segTotalH - chatViewportH);
+        }
+      }
+    }
+
     lastPagination = { pages, msgPageMap };
     return lastPagination;
   }
