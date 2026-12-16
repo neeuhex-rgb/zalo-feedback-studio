@@ -1719,16 +1719,19 @@
         continue;
       }
 
-      // Screen divider: --- Màn 1 | 24/10/2025 --- or --- 28/10/2025 ---
+      // Ignore legacy screen dividers (--- Màn 1 ---); if it contains a date, treat as inline date pill
       const dividerMatch = rawLine.match(/^-{2,}\s*(.+?)\s*-{2,}$/);
       if (dividerMatch) {
         const dateInDiv = dividerMatch[1].match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-        currentDate = dateInDiv ? dateInDiv[1] : currentDate;
-        if (parsedMessages.length > 0) {
-          parsedMessages.push({ id: uid(), type: 'page_break', text: currentDate, from: 'customer', time: '' });
+        if (dateInDiv) {
+          currentDate = dateInDiv[1];
+          if (parsedMessages.length === 0) {
+            parsedMeta.push(makeSyncedMeta(currentDate));
+          } else {
+            parsedMessages.push({ id: uid(), type: 'date', text: currentDate, from: 'customer', time: '' });
+          }
+          lastMsgTime = null;
         }
-        parsedMeta.push(makeSyncedMeta(currentDate));
-        lastMsgTime = null;
         continue;
       }
 
@@ -2678,20 +2681,20 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
     document.getElementById('btn-fill-sample-script').addEventListener('click', () => {
       document.getElementById('trace-script-input').value = `Dự án: Feedback-Anh-Tuan-May-Keo-Gian
 Tên: anh Tuấn - Hải Dương
---- Màn 1 | 24/10/2025 ---
+Ngày: 24/10/2025
 Khách: có dùng được máy không [15:44]
 Mình: hiện tại bác có bị đau nhiều hay tê buốt xuống chân không ạ? [15:45]
 Khách: đau lắm em. công việc anh lái xe tải mà
 Khách: ngày ngồi xe mười mấy tiếng
 Mình: năm nay anh bao nhiêu tuổi rồi ạ?
 Khách: a 52 rồi, bị cỡ 6-7 năm đấy
---- Màn 2 | 28/10/2025 ---
+Ngày: 28/10/2025
 Khách: [ảnh HD]
 Khách: a nhận rồi, vừa lắp xong luôn đây e [11:58]
 Mình: dạ vâng ạ, có gì khó khăn anh cứ gọi em hỗ trợ nha [11:59]
 Mình: giờ em gọi qua hướng dẫn anh sử dụng nha [tim]
 Mình: [gọi video 3 phút 13 giây]
---- Màn 3 | 03/12/2025 ---
+Ngày: 03/12/2025
 Mình: đợt này lưng anh đã đỡ hơn nhiều chưa ạ? [16:58]
 Khách: đỡ hẳn em ak, không bị buốt chân như trước nữa [19:18]
 Khách: 0949827361 [che sdt]
