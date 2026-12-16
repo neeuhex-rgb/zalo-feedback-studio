@@ -143,7 +143,8 @@
     activeScreenIndex: 0,
     previewMode: 'screens', // 'screens' | 'scroll'
     previewZoom: 80,
-    screens: [],
+    messages: [], // Single unified continuous message stream
+    screenMeta: [], // Per-page status bar & display metadata (auto-grown as pages paginate)
   };
 
   let traceImageDataUrl = null;
@@ -257,20 +258,70 @@
     };
   }
 
-  function createEmptyScreen(stickyDate = '') {
+  function createEmptyScreenMeta(stickyDate = '', prevMeta = null) {
     const today = new Date();
     const defaultDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+    let status;
+    if (prevMeta && prevMeta.status) {
+      const baseMins = (parseHHMM(prevMeta.status.time) || 960) + randInt(0, 2);
+      const baseBat = Math.max(12, (parseInt(prevMeta.status.battery, 10) || 85) - randInt(0, 1));
+      const simMode = String(prevMeta.status.signal || 'dual-3').split('-')[0];
+      const isWifi = String(prevMeta.status.net || 'wifi-3').startsWith('wifi');
+      status = {
+        time: formatHHMM(baseMins),
+        battery: baseBat,
+        signal: `${simMode}-${randInt(2, 4)}`,
+        net: isWifi ? `wifi-${randInt(2, 3)}` : prevMeta.status.net,
+      };
+    } else {
+      status = randomStatusBar();
+    }
     return {
       id: uid(),
-      status: randomStatusBar(),
-      stickyDate: stickyDate || defaultDate,
-      dateOverlap: 'safe', // 'safe' | 'subtle'
-      circleStickyDate: false,
-      showScrollBtn: true,
-      deliveryStatus: 'none', // 'none' | 'received' | 'sent' | 'seen'
+      status,
+      stickyDate: stickyDate || (prevMeta ? prevMeta.stickyDate : defaultDate),
+      dateOverlap: prevMeta ? prevMeta.dateOverlap : 'safe',
+      circleStickyDate: prevMeta ? Boolean(prevMeta.circleStickyDate) : false,
+      showScrollBtn: prevMeta ? prevMeta.showScrollBtn !== false : true,
+      deliveryStatus: 'none',
       scrollOffset: 0,
-      messages: [],
     };
+  }
+
+  function ensureScreenMeta(idx, hintDate = '') {
+    if (!Array.isArray(state.screenMeta)) state.screenMeta = [];
+    while (state.screenMeta.length <= idx) {
+      const prev = state.screenMeta.length > 0 ? state.screenMeta[state.screenMeta.length - 1] : null;
+      state.screenMeta.push(createEmptyScreenMeta(hintDate, prev));
+    }
+    return state.screenMeta[idx];
+  }
+
+  function migrateLegacyState(parsed) {
+    if (Array.isArray(parsed.messages)) {
+      if (!Array.isArray(parsed.screenMeta) || !parsed.screenMeta.length) {
+        parsed.screenMeta = [createEmptyScreenMeta('24/10/2025')];
+      }
+      return parsed;
+    }
+    if (Array.isArray(parsed.screens)) {
+      const messages = [];
+      const screenMeta = [];
+      parsed.screens.forEach((s, idx) => {
+        const { messages: sMsgs, ...meta } = s;
+        screenMeta.push({ ...createEmptyScreenMeta(s.stickyDate), ...meta });
+        if (idx > 0) {
+          messages.push({ id: uid(), type: 'page_break', text: s.stickyDate || '', from: 'customer', time: '' });
+        }
+        (sMsgs || []).forEach((m) => messages.push(m));
+      });
+      return {
+        ...parsed,
+        messages,
+        screenMeta: screenMeta.length ? screenMeta : [createEmptyScreenMeta('24/10/2025')],
+      };
+    }
+    return null;
   }
 
   function buildInitialSingleScreenState() {
@@ -286,13 +337,14 @@
       activeScreenIndex: 0,
       previewMode: 'screens',
       previewZoom: 82,
-      screens: [createEmptyScreen('24/10/2025')],
+      messages: [],
+      screenMeta: [createEmptyScreenMeta('24/10/2025')],
     };
   }
 
   function buildDemoState() {
     const sampleImg = createSamplePhotoSvg('Ảnh khách gửi', 'Thay bằng ảnh thật ở mục Sửa', '#475569', '#1e293b');
-    return {
+    return migrateLegacyState({
       projectName: state.projectName || '',
       contact: {
         gender: 'Anh',
@@ -384,7 +436,7 @@
           ],
         },
       ],
-    };
+    });
   }
 
   // ---------------- Authentic iOS SF Symbols & Zalo iOS SVG Icons ----------------
@@ -900,43 +952,120 @@
     `;
   }
 
-  // ---------------- Auto-Overflow Measurement ----------------
-  function measureScreenContentHeight(screen) {
+  // ---------------- Unified Auto-Pagination Engine (Multi-Screen Mode) ----------------
+  let lastPagination = { pages: [], msgPageMap: new Map() };
+
+  function measureMessageHeights(msgs) {
+    const map = new Map();
+    if (!msgs.length) return map;
     const sandbox = document.createElement('div');
     sandbox.style.position = 'fixed';
     sandbox.style.left = '-99999px';
     sandbox.style.top = '0';
     sandbox.style.visibility = 'hidden';
-    sandbox.innerHTML = renderPhoneHtml(screen, 0);
+    sandbox.innerHTML = `<div class="zalo-phone"><div class="zalo-chat-area"><div class="zalo-chat-inner">${renderMessagesListHtml(
+      msgs
+    )}</div></div></div>`;
     document.body.appendChild(sandbox);
     const inner = sandbox.querySelector('.zalo-chat-inner');
-    const h = inner ? inner.scrollHeight : 0;
+    const children = inner ? Array.from(inner.children) : [];
+    msgs.forEach((m, idx) => {
+      const el = children[idx];
+      if (el) {
+        const cs = window.getComputedStyle(el);
+        const mt = parseFloat(cs.marginTop) || 0;
+        const mb = parseFloat(cs.marginBottom) || 0;
+        const extraReact = m.reaction && m.reaction !== 'none' ? 14 : 0;
+        map.set(m.id, el.offsetHeight + mt + mb + extraReact);
+      } else {
+        map.set(m.id, 52);
+      }
+    });
     document.body.removeChild(sandbox);
-    return h;
+    return map;
+  }
+
+  function computePaginatedScreens() {
+    const allMsgs = Array.isArray(state.messages) ? state.messages : [];
+    const msgPageMap = new Map();
+
+    if (!allMsgs.length) {
+      const meta0 = ensureScreenMeta(0);
+      const pages = [{ ...meta0, messages: [] }];
+      lastPagination = { pages, msgPageMap };
+      return lastPagination;
+    }
+
+    const renderable = allMsgs.filter((m) => m.type !== 'page_break');
+    const heights = measureMessageHeights(renderable);
+
+    const pages = [];
+    let pageIdx = 0;
+    let curMsgs = [];
+    let curMeta = ensureScreenMeta(0);
+    let topPad = curMeta.stickyDate ? (curMeta.dateOverlap === 'subtle' ? 18 : 38) : 10;
+    let maxChatH = 684 - topPad - 22; // 844 - 92(top) - 68(bottom) - topPad - bottom breathing
+    let usedH = 0;
+
+    function startNewPage(hintDate = '') {
+      pages.push({ ...curMeta, messages: curMsgs });
+      pageIdx += 1;
+      curMsgs = [];
+      curMeta = ensureScreenMeta(pageIdx, hintDate);
+      if (hintDate && !curMeta.stickyDate) curMeta.stickyDate = hintDate;
+      topPad = curMeta.stickyDate ? (curMeta.dateOverlap === 'subtle' ? 18 : 38) : 10;
+      maxChatH = 684 - topPad - 22;
+      usedH = 0;
+    }
+
+    for (const m of allMsgs) {
+      if (m.type === 'page_break') {
+        if (curMsgs.length > 0) {
+          startNewPage(m.text || '');
+        } else if (m.text) {
+          curMeta.stickyDate = m.text;
+        }
+        msgPageMap.set(m.id, pageIdx);
+        continue;
+      }
+
+      const h = heights.get(m.id) || 52;
+      if (curMsgs.length > 0 && usedH + h > maxChatH) {
+        startNewPage(curMeta.stickyDate);
+      }
+      curMsgs.push(m);
+      usedH += h;
+      msgPageMap.set(m.id, pageIdx);
+    }
+
+    pages.push({ ...curMeta, messages: curMsgs });
+    lastPagination = { pages, msgPageMap };
+    return lastPagination;
   }
 
   // ---------------- Combined Messages for Phone Scroll Mode ----------------
   function getCombinedScrollMessages() {
     const combined = [];
-    state.screens.forEach((s, idx) => {
-      if (s.stickyDate && (idx === 0 || s.stickyDate !== state.screens[idx - 1].stickyDate)) {
-        combined.push({ id: `auto_date_${s.id}`, type: 'date', text: s.stickyDate });
+    const meta0 = ensureScreenMeta(0);
+    if (meta0.stickyDate) {
+      combined.push({ id: `auto_date_0`, type: 'date', text: meta0.stickyDate });
+    }
+    (state.messages || []).forEach((m) => {
+      if (m.type === 'page_break') {
+        if (m.text) combined.push({ id: `pb_date_${m.id}`, type: 'date', text: m.text });
+        return;
       }
-      s.messages.forEach((m) => combined.push(m));
+      combined.push(m);
     });
     return combined;
   }
 
   // ---------------- Render Sidebar & Preview ----------------
-  function getActiveScreen() {
-    if (!state.screens.length) {
-      state.screens.push(createEmptyScreen('24/10/2025'));
-      state.activeScreenIndex = 0;
+  function getActiveScreenMeta(pageCount = 1) {
+    if (state.activeScreenIndex >= pageCount) {
+      state.activeScreenIndex = Math.max(0, pageCount - 1);
     }
-    if (state.activeScreenIndex >= state.screens.length) {
-      state.activeScreenIndex = state.screens.length - 1;
-    }
-    return state.screens[state.activeScreenIndex];
+    return ensureScreenMeta(state.activeScreenIndex);
   }
 
   function renderCapturedTray() {
@@ -958,7 +1087,8 @@
   }
 
   function renderAll() {
-    const screen = getActiveScreen();
+    const { pages, msgPageMap } = computePaginatedScreens();
+    const activeMeta = getActiveScreenMeta(pages.length);
 
     // 0. Project Name
     const projInput = document.getElementById('project-name');
@@ -973,41 +1103,46 @@
     document.getElementById('avatar-preview').src = state.contact.avatar;
     document.getElementById('display-name-preview').innerHTML = `Hiển thị trên Zalo: <strong>${escapeHtml(getDisplayName())}</strong>`;
 
-    // 2. Screen Tabs
+    // 2. Screen Tabs (auto-generated from paginated pages)
     const tabsEl = document.getElementById('screen-tabs');
-    tabsEl.innerHTML = state.screens
+    tabsEl.innerHTML = pages
       .map(
-        (s, idx) => `
+        (p, idx) => `
       <button type="button" class="screen-pill ${idx === state.activeScreenIndex ? 'active' : ''}" data-screen-tab="${idx}">
-        Màn ${idx + 1} <span style="opacity:.75;font-weight:400;">(${s.messages.length})</span>
+        Màn ${idx + 1} <span style="opacity:.75;font-weight:400;">(${p.messages.length})</span>
       </button>`
       )
       .join('');
 
-    // 3. Screen Status & Options
-    document.getElementById('status-time').value = screen.status.time;
-    document.getElementById('status-battery').value = screen.status.battery;
-    document.getElementById('status-signal').value = screen.status.signal;
-    document.getElementById('status-net').value = screen.status.net;
-    document.getElementById('screen-sticky-date').value = screen.stickyDate || '';
-    document.getElementById('screen-delivery').value = screen.deliveryStatus || 'none';
-    document.getElementById('screen-date-overlap').value = screen.dateOverlap || 'safe';
+    // 3. Screen Status & Options for selected screen
+    document.getElementById('status-time').value = activeMeta.status.time;
+    document.getElementById('status-battery').value = activeMeta.status.battery;
+    document.getElementById('status-signal').value = activeMeta.status.signal;
+    document.getElementById('status-net').value = activeMeta.status.net;
+    document.getElementById('screen-sticky-date').value = activeMeta.stickyDate || '';
+    document.getElementById('screen-delivery').value = activeMeta.deliveryStatus || 'none';
+    document.getElementById('screen-date-overlap').value = activeMeta.dateOverlap || 'safe';
     document.getElementById('gallery-icon-color').value = state.galleryIconColor || 'gray';
-    document.getElementById('screen-circle-date').checked = Boolean(screen.circleStickyDate);
-    document.getElementById('screen-show-scroll-btn').checked = screen.showScrollBtn !== false;
-    document.getElementById('screen-scroll-offset').value = screen.scrollOffset || 0;
-    document.getElementById('scroll-offset-val').textContent = screen.scrollOffset || 0;
+    document.getElementById('screen-circle-date').checked = Boolean(activeMeta.circleStickyDate);
+    document.getElementById('screen-show-scroll-btn').checked = activeMeta.showScrollBtn !== false;
+    document.getElementById('screen-scroll-offset').value = activeMeta.scrollOffset || 0;
+    document.getElementById('scroll-offset-val').textContent = activeMeta.scrollOffset || 0;
 
-    // 4. Message List
-    document.getElementById('msg-count').textContent = screen.messages.length;
+    // 4. Unified Continuous Message List
+    const allMsgs = state.messages || [];
+    document.getElementById('msg-count').textContent = allMsgs.length;
     const msgListEl = document.getElementById('msg-list');
-    if (!screen.messages.length) {
-      msgListEl.innerHTML = `<div class="hint" style="text-align:center;padding:14px;">Chưa có tin nhắn nào trong Màn ${state.activeScreenIndex + 1}. Thêm tin nhắn ở mục 3 (tự động sang Màn tiếp theo khi đầy).</div>`;
+    if (!allMsgs.length) {
+      msgListEl.innerHTML = `<div class="hint" style="text-align:center;padding:14px;">Chưa có tin nhắn nào. Hãy thêm tin nhắn ở mục 3 — danh sách liền mạch và tự động tách trang khi dài.</div>`;
     } else {
-      msgListEl.innerHTML = screen.messages
+      msgListEl.innerHTML = allMsgs
         .map((m, idx) => {
+          const pIdx = msgPageMap.get(m.id) ?? 0;
+          const pageTag = `<span class="badge-role" style="background:rgba(11,135,254,0.2);color:#93c5fd;">M${pIdx + 1}</span>`;
           const roleBadge =
-            m.type === 'date'
+            m.type === 'page_break'
+              ? '<span class="badge-role date">📄 Sang màn mới</span>'
+              : m.type === 'date'
               ? '<span class="badge-role date">Mốc ngày</span>'
               : m.from === 'me'
               ? '<span class="badge-role me">Mình</span>'
@@ -1022,8 +1157,9 @@
             call: `📞 ${m.callKind === 'audio' ? 'Gọi thoại' : 'Gọi video'} (${m.duration || ''})`,
             missed_call: `📵 ${m.callKind === 'audio' ? 'Gọi thoại nhỡ' : 'Gọi video nhỡ'}`,
             date: '',
+            page_break: m.text ? `Mốc ngày: ${m.text}` : 'Ngắt sang màn tiếp theo',
           };
-          const previewText = m.type === 'text' || m.type === 'date' ? m.text : `${typeMap[m.type]} ${m.text || ''}`.trim();
+          const previewText = m.type === 'text' || m.type === 'date' ? m.text : `${typeMap[m.type]} ${m.type === 'page_break' ? '' : m.text || ''}`.trim();
           const reactTag =
             m.reaction === 'empty_heart'
               ? '🤍'
@@ -1035,6 +1171,7 @@
             <div class="msg-item ${composerState.editingId === m.id ? 'editing' : ''}">
               <div class="msg-item-info">
                 <div class="msg-item-meta">
+                  ${state.previewMode === 'screens' ? pageTag : ''}
                   ${roleBadge}
                   <span>${escapeHtml(m.time || '')}</span>
                   ${reactTag ? `<span>${reactTag}</span>` : ''}
@@ -1061,8 +1198,8 @@
     document.getElementById('preview-zoom').value = state.previewZoom;
     document.getElementById('preview-zoom-val').textContent = `${state.previewZoom}%`;
     document.getElementById('preview-hint').textContent = isScrollMode
-      ? 'Cuộn chuột trực tiếp bên trong màn hình điện thoại → bấm 📸 Capture khung này'
-      : 'Màn 1 luôn ở đầu khung • Kéo thanh cuộn ngang để xem các màn tiếp theo • Tự tách Màn mới khi đầy';
+      ? 'Chế độ cuộn trượt liền mạch • Cuộn chuột trong khung điện thoại → bấm 📸 Capture khung này'
+      : `Danh sách tin nhắn liền mạch • Tự động tách thành ${pages.length} màn hình khi dài`;
 
     const gridEl = document.getElementById('preview-grid');
     const scaleBox = document.getElementById('preview-scale-box');
@@ -1074,14 +1211,13 @@
       gridEl.innerHTML = `
         <div class="phone-wrapper active">
           <div class="phone-wrapper-label">
-            <span>📜 Chế độ cuộn trượt trực tiếp (${combined.length} mục)</span>
+            <span>📜 Chế độ cuộn trượt liền mạch (${allMsgs.filter((m) => m.type !== 'page_break').length} tin)</span>
           </div>
           <div class="phone-frame">
-            ${renderPhoneHtml(screen, state.activeScreenIndex, { interactiveScroll: true, combinedMessages: combined })}
+            ${renderPhoneHtml(activeMeta, state.activeScreenIndex, { interactiveScroll: true, combinedMessages: combined })}
           </div>
         </div>
       `;
-      // Restore scroll position inside interactive phone
       const chatScrollEl = gridEl.querySelector('.zalo-chat-area.interactive-scroll');
       if (chatScrollEl) {
         chatScrollEl.scrollTop = lastPhoneScrollTop;
@@ -1090,18 +1226,18 @@
         });
       }
     } else {
-      gridEl.classList.toggle('single-centered', state.screens.length === 1);
-      gridEl.innerHTML = state.screens
-        .map((s, idx) => {
+      gridEl.classList.toggle('single-centered', pages.length === 1);
+      gridEl.innerHTML = pages
+        .map((p, idx) => {
           const isActive = idx === state.activeScreenIndex;
           return `
             <div class="phone-wrapper ${isActive ? 'active' : ''}" data-select-screen="${idx}">
               <div class="phone-wrapper-label">
-                <span>Màn ${idx + 1} ${s.stickyDate ? `• ${escapeHtml(s.stickyDate)}` : ''}</span>
-                ${isActive ? '<span style="color:#38bdf8;">(Đang sửa)</span>' : ''}
+                <span>Màn ${idx + 1} ${p.stickyDate ? `• ${escapeHtml(p.stickyDate)}` : ''}</span>
+                ${isActive ? '<span style="color:#38bdf8;">(Đang chọn Status Bar)</span>' : ''}
               </div>
               <div class="phone-frame">
-                ${renderPhoneHtml(s, idx)}
+                ${renderPhoneHtml(p, idx)}
               </div>
             </div>
           `;
@@ -1109,9 +1245,8 @@
         .join('');
     }
 
-    // Properly size scale-box so Screen 1 is ALWAYS at left edge & horizontal scrollbar covers all screens cleanly
     gridEl.style.transform = `scale(${zoom})`;
-    const numScreens = isScrollMode ? 1 : state.screens.length;
+    const numScreens = isScrollMode ? 1 : pages.length;
     const rawW = numScreens * 390 + Math.max(0, numScreens - 1) * 20;
     const rawH = 880;
     scaleBox.style.width = `${Math.ceil(rawW * zoom)}px`;
@@ -1124,8 +1259,8 @@
   // ---------------- Composer Helpers ----------------
   function syncComposerFields() {
     const type = document.getElementById('msg-type').value;
-    const isDate = type === 'date';
-    const hasText = type === 'text' || type === 'text_image' || type === 'date';
+    const isMetaType = type === 'date' || type === 'page_break';
+    const hasText = type === 'text' || type === 'text_image' || type === 'date' || type === 'page_break';
     const hasImg = type === 'image' || type === 'text_image';
     const isCall = type === 'call' || type === 'missed_call';
 
@@ -1133,12 +1268,14 @@
     document.getElementById('field-msg-image').classList.toggle('hidden', !hasImg);
     document.getElementById('field-msg-call').classList.toggle('hidden', !isCall);
     document.getElementById('field-msg-duration').classList.toggle('hidden', type !== 'call');
-    document.getElementById('field-msg-time-row').classList.toggle('hidden', isDate);
-    document.getElementById('field-msg-extras').classList.toggle('hidden', isDate);
+    document.getElementById('field-msg-time-row').classList.toggle('hidden', isMetaType);
+    document.getElementById('field-msg-extras').classList.toggle('hidden', isMetaType);
     document.getElementById('field-msg-blur-row').classList.toggle('hidden', !(type === 'text' || type === 'text_image'));
 
     const textLabel = document.querySelector('label[for="msg-text"]');
-    textLabel.textContent = isDate ? 'Ngày hiển thị (VD: 28/10/2025)' : 'Nội dung tin nhắn';
+    if (type === 'date') textLabel.textContent = 'Ngày hiển thị (VD: 28/10/2025)';
+    else if (type === 'page_break') textLabel.textContent = 'Mốc ngày cho màn mới (có thể để trống)';
+    else textLabel.textContent = 'Nội dung tin nhắn';
 
     const randomChecked = document.getElementById('msg-random-time').checked;
     document.getElementById('msg-time').disabled = randomChecked && !composerState.editingId;
@@ -1178,7 +1315,6 @@
   }
 
   function submitMessage() {
-    const screen = getActiveScreen();
     const type = document.getElementById('msg-type').value;
     const text = document.getElementById('msg-text').value.trim();
     const useRandomTime = document.getElementById('msg-random-time').checked;
@@ -1189,9 +1325,9 @@
       return;
     }
 
-    if (type !== 'date') {
+    if (type !== 'date' && type !== 'page_break') {
       if ((useRandomTime && !composerState.editingId) || !time) {
-        const lastTimedMsg = [...screen.messages].reverse().find((m) => m.type !== 'date' && m.time);
+        const lastTimedMsg = [...state.messages].reverse().find((m) => m.type !== 'date' && m.type !== 'page_break' && m.time);
         time = generateNextRandomTime(lastTimedMsg ? lastTimedMsg.time : null);
       }
     } else {
@@ -1214,57 +1350,29 @@
     };
 
     if (composerState.editingId) {
-      const idx = screen.messages.findIndex((m) => m.id === composerState.editingId);
+      const idx = state.messages.findIndex((m) => m.id === composerState.editingId);
       if (idx !== -1) {
         const imgs = composerState.pendingImages.length
           ? [...composerState.pendingImages]
-          : Array.isArray(screen.messages[idx].images)
-          ? screen.messages[idx].images
-          : screen.messages[idx].image
-          ? [screen.messages[idx].image]
+          : Array.isArray(state.messages[idx].images)
+          ? state.messages[idx].images
+          : state.messages[idx].image
+          ? [state.messages[idx].image]
           : [];
         payload.images = imgs;
         payload.image = imgs[0] || null;
-        screen.messages[idx] = payload;
+        state.messages[idx] = payload;
       }
       showToast('Đã cập nhật tin nhắn');
     } else {
       payload.images = [...composerState.pendingImages];
       payload.image = payload.images[0] || null;
-      screen.messages.push(payload);
-
-      // Auto-paginate in Multi-screen mode when current screen overflows its 684px chat viewport
-      if (state.previewMode === 'screens' && screen.messages.length > 1) {
-        const contentHeight = measureScreenContentHeight(screen);
-        const MAX_CHAT_VIEWPORT_HEIGHT = 678; // 844 - 92(top) - 68(bottom) - 6(margin)
-        if (contentHeight > MAX_CHAT_VIEWPORT_HEIGHT) {
-          // Move the newly added message to the next screen (or create a new screen)
-          const overflowMsg = screen.messages.pop();
-          const nextIdx = state.activeScreenIndex + 1;
-          if (nextIdx < state.screens.length) {
-            state.screens[nextIdx].messages.unshift(overflowMsg);
-            state.activeScreenIndex = nextIdx;
-            showToast(`Màn ${nextIdx} đã đầy → tự chuyển tin sang Màn ${nextIdx + 1}`);
-          } else {
-            const baseMins = (parseHHMM(screen.status.time) || 960) + randInt(0, 2);
-            const baseBat = Math.max(12, (parseInt(screen.status.battery, 10) || 85) - randInt(0, 1));
-            const simMode = String(screen.status.signal || 'dual-3').split('-')[0];
-            const isWifi = String(screen.status.net || 'wifi-3').startsWith('wifi');
-            const newScreen = createEmptyScreen(screen.stickyDate);
-            newScreen.status = {
-              time: formatHHMM(baseMins),
-              battery: baseBat,
-              signal: `${simMode}-${randInt(2, 4)}`,
-              net: isWifi ? `wifi-${randInt(2, 3)}` : screen.status.net,
-            };
-            newScreen.circleStickyDate = screen.circleStickyDate;
-            newScreen.dateOverlap = screen.dateOverlap;
-            newScreen.messages.push(overflowMsg);
-            state.screens.push(newScreen);
-            state.activeScreenIndex = state.screens.length - 1;
-            showToast(`Màn ${state.screens.length - 1} đã đầy → tự động tạo Màn ${state.screens.length}`);
-          }
-        }
+      const prevPagesCount = lastPagination.pages.length;
+      state.messages.push(payload);
+      const { pages } = computePaginatedScreens();
+      if (state.previewMode === 'screens' && pages.length > prevPagesCount) {
+        state.activeScreenIndex = pages.length - 1;
+        showToast(`Đoạn chat dài quá khung → tự động tách sang Màn ${pages.length}`);
       }
     }
 
@@ -1273,8 +1381,7 @@
   }
 
   function startEditMessage(msgId) {
-    const screen = getActiveScreen();
-    const msg = screen.messages.find((m) => m.id === msgId);
+    const msg = state.messages.find((m) => m.id === msgId);
     if (!msg) return;
 
     composerState.editingId = msg.id;
@@ -1339,15 +1446,16 @@
   }
 
   async function renderScreenToCanvas(screenIndex) {
-    const screen = state.screens[screenIndex];
+    const { pages } = computePaginatedScreens();
+    const screen = pages[screenIndex] || pages[0];
     return await renderPhoneMarkupToCanvas(renderPhoneHtml(screen, screenIndex));
   }
 
   async function captureCurrentScrollFrame(downloadImmediately = false) {
-    const screen = getActiveScreen();
+    const activeMeta = ensureScreenMeta(state.activeScreenIndex);
     const combined = getCombinedScrollMessages();
     const scrollSnapshotScreen = {
-      ...screen,
+      ...activeMeta,
       stickyDate: '',
       scrollOffset: Math.round(lastPhoneScrollTop),
       messages: combined,
@@ -1405,15 +1513,16 @@
       return;
     }
 
+    const { pages } = computePaginatedScreens();
     let indices = [];
     if (mode === 'single') {
-      indices = [state.activeScreenIndex];
+      indices = [Math.min(state.activeScreenIndex, pages.length - 1)];
     } else if (mode === 'all') {
-      indices = state.screens.map((_, i) => i);
+      indices = pages.map((_, i) => i);
     } else {
       const count = parseInt(mode, 10);
-      if (state.screens.length < count) {
-        showToast(`Hiện mới có ${state.screens.length} màn, cần ít nhất ${count} màn để ghép ${count}!`);
+      if (pages.length < count) {
+        showToast(`Hiện mới có ${pages.length} màn, cần ít nhất ${count} màn để ghép ${count}!`);
         return;
       }
       indices = Array.from({ length: count }, (_, i) => i);
@@ -1473,11 +1582,12 @@
       showToast('Lỗi: Chưa tải được thư viện xuất ảnh!');
       return;
     }
+    const { pages } = computePaginatedScreens();
     const usedAutoName = !(state.projectName || '').trim();
     const projectSlug = slugifyName(getResolvedProjectName());
 
     // 1 screen => direct PNG download
-    if (state.screens.length === 1) {
+    if (pages.length === 1) {
       showToast(`📦 Đang xuất dự án "${projectSlug}" (1 màn hình)...`);
       try {
         const canvas = await renderScreenToCanvas(0);
@@ -1497,7 +1607,7 @@
       return;
     }
 
-    showToast(`📦 Đang xuất dự án "${projectSlug}" (${state.screens.length} màn chia thư mục)...`);
+    showToast(`📦 Đang xuất dự án "${projectSlug}" (${pages.length} màn chia thư mục)...`);
     try {
       const zip = new window.JSZip();
       const rootFolder = zip.folder(projectSlug);
@@ -1505,7 +1615,7 @@
       const mergedFolder = rootFolder.folder('ghep');
 
       const canvases = [];
-      for (let i = 0; i < state.screens.length; i++) {
+      for (let i = 0; i < pages.length; i++) {
         const c = await renderScreenToCanvas(i);
         canvases.push(c);
         const blob = await canvasToBlob(c);
@@ -1575,9 +1685,9 @@
     let stMins = randInt(10 * 60, 21 * 60);
     let stBat = randInt(55, 94);
 
-    function makeSyncedScreen(stickyDate) {
-      const s = createEmptyScreen(stickyDate);
-      s.status = {
+    function makeSyncedMeta(stickyDate) {
+      const m = createEmptyScreenMeta(stickyDate);
+      m.status = {
         time: formatHHMM(stMins),
         battery: stBat,
         signal: `${simMode}-${randInt(2, 4)}`,
@@ -1585,21 +1695,14 @@
       };
       stMins += randInt(0, 2);
       stBat = Math.max(12, stBat - randInt(0, 1));
-      return s;
+      return m;
     }
 
-    const parsedScreens = [];
-    let currentScreen = null;
+    const parsedMessages = [];
+    const parsedMeta = [];
+    let currentDate = '24/10/2025';
     let lastMsgTime = null;
     const sampleImg = createSamplePhotoSvg('Ảnh khách gửi', 'Bấm Sửa để thay ảnh thật', '#475569', '#1e293b');
-
-    const ensureScreen = (dateStr = '24/10/2025') => {
-      if (!currentScreen) {
-        currentScreen = makeSyncedScreen(dateStr);
-        parsedScreens.push(currentScreen);
-      }
-      return currentScreen;
-    };
 
     for (const rawLine of lines) {
       // Project name line
@@ -1620,9 +1723,11 @@
       const dividerMatch = rawLine.match(/^-{2,}\s*(.+?)\s*-{2,}$/);
       if (dividerMatch) {
         const dateInDiv = dividerMatch[1].match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-        const dateVal = dateInDiv ? dateInDiv[1] : currentScreen ? currentScreen.stickyDate : '24/10/2025';
-        currentScreen = makeSyncedScreen(dateVal);
-        parsedScreens.push(currentScreen);
+        currentDate = dateInDiv ? dateInDiv[1] : currentDate;
+        if (parsedMessages.length > 0) {
+          parsedMessages.push({ id: uid(), type: 'page_break', text: currentDate, from: 'customer', time: '' });
+        }
+        parsedMeta.push(makeSyncedMeta(currentDate));
         lastMsgTime = null;
         continue;
       }
@@ -1630,11 +1735,11 @@
       // Date line: Ngày: 28/10/2025
       const dateMatch = rawLine.match(/^(?:ngày|ngay|date)\s*:\s*(.+)$/i);
       if (dateMatch) {
-        const scr = ensureScreen(dateMatch[1].trim());
-        if (scr.messages.length === 0) {
-          scr.stickyDate = dateMatch[1].trim();
+        currentDate = dateMatch[1].trim();
+        if (parsedMessages.length === 0) {
+          parsedMeta.push(makeSyncedMeta(currentDate));
         } else {
-          scr.messages.push({ id: uid(), type: 'date', text: dateMatch[1].trim(), from: 'customer', time: '' });
+          parsedMessages.push({ id: uid(), type: 'date', text: currentDate, from: 'customer', time: '' });
         }
         continue;
       }
@@ -1649,7 +1754,6 @@
         content = roleMatch[2].trim();
       }
 
-      // Extract inline tags: [15:44], [tim], [like], [haha], [wow], [buồn], [giận], [che sdt], [ảnh HD], [gọi video ...]
       let msgTime = null;
       content = content.replace(/\[(\d{1,2}:\d{2})\]/g, (_m, t) => {
         msgTime = t;
@@ -1709,13 +1813,15 @@
         type = content ? 'text_image' : 'image';
       }
 
-      const scr = ensureScreen();
-      const msgObj = {
+      if (!parsedMeta.length) parsedMeta.push(makeSyncedMeta(currentDate));
+
+      parsedMessages.push({
         id: uid(),
         from,
         type,
         text: content.trim(),
         image,
+        images: image ? [image] : [],
         isHd,
         callKind,
         duration,
@@ -1724,36 +1830,27 @@
         reaction,
         reactionCount: 1,
         blurPhone,
-      };
-      scr.messages.push(msgObj);
-
-      // Auto-split if a single screen overflows 678px
-      if (scr.messages.length > 1 && measureScreenContentHeight(scr) > 678) {
-        const overflow = scr.messages.pop();
-        currentScreen = makeSyncedScreen(scr.stickyDate);
-        currentScreen.messages.push(overflow);
-        parsedScreens.push(currentScreen);
-      }
+      });
     }
 
-    if (!parsedScreens.length) {
+    if (!parsedMessages.length) {
       showToast('Không nhận diện được tin nhắn nào từ kịch bản!');
       return;
     }
 
     if (replaceAll) {
-      state.screens = parsedScreens;
+      state.messages = parsedMessages;
+      state.screenMeta = parsedMeta.length ? parsedMeta : [makeSyncedMeta(currentDate)];
       state.activeScreenIndex = 0;
     } else {
-      state.screens.push(...parsedScreens);
-      state.activeScreenIndex = state.screens.length - parsedScreens.length;
+      state.messages.push(...parsedMessages);
     }
 
     closeTraceModal();
     resetComposer();
     renderAll();
     document.getElementById('preview-scroll').scrollLeft = 0;
-    showToast(`✅ Đã dựng ${parsedScreens.length} màn hình nét @3x từ kịch bản!`);
+    showToast(`✅ Đã dựng ${lastPagination.pages.length} màn hình nét @3x từ kịch bản!`);
   }
 
   async function pickBestGeminiModel(apiKey) {
@@ -1858,43 +1955,52 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
 
       const sampleImg = createSamplePhotoSvg('Ảnh khách gửi', 'Bấm Sửa để thay ảnh thật', '#475569', '#1e293b');
       const simMode = pick(['dual', 'single']);
-      const newScreens = (parsed.screens || []).map((s) => {
-        const scr = createEmptyScreen(s.stickyDate || '24/10/2025');
-        scr.status = {
+      const newMessages = [];
+      const newMeta = [];
+      (parsed.screens || []).forEach((s, sIdx) => {
+        const meta = createEmptyScreenMeta(s.stickyDate || '24/10/2025');
+        meta.status = {
           time: s.statusTime || '16:38',
           battery: parseInt(s.battery, 10) || 85,
           signal: `${simMode}-${randInt(3, 4)}`,
           net: 'wifi-3',
         };
-        scr.circleStickyDate = Boolean(s.circleStickyDate);
-        scr.messages = (s.messages || []).map((m) => ({
-          id: uid(),
-          from: m.from === 'me' ? 'me' : 'customer',
-          type: ['text', 'image', 'call', 'missed_call', 'date'].includes(m.type) ? m.type : 'text',
-          text: m.text || '',
-          image: m.type === 'image' ? sampleImg : null,
-          isHd: m.type === 'image',
-          callKind: m.callKind === 'audio' ? 'audio' : 'video',
-          duration: m.duration || generateRandomDuration(),
-          time: m.time || '',
-          timeMode: m.type === 'image' || m.type === 'call' ? 'hide' : 'auto',
-          reaction: ['heart', 'like', 'haha', 'wow', 'sad', 'angry'].includes(m.reaction) ? m.reaction : 'none',
-          reactionCount: 1,
-          blurPhone: Boolean(m.blurPhone),
-        }));
-        return scr;
+        meta.circleStickyDate = Boolean(s.circleStickyDate);
+        newMeta.push(meta);
+        if (sIdx > 0) {
+          newMessages.push({ id: uid(), type: 'page_break', text: s.stickyDate || '', from: 'customer', time: '' });
+        }
+        (s.messages || []).forEach((m) => {
+          newMessages.push({
+            id: uid(),
+            from: m.from === 'me' ? 'me' : 'customer',
+            type: ['text', 'image', 'call', 'missed_call', 'date'].includes(m.type) ? m.type : 'text',
+            text: m.text || '',
+            image: m.type === 'image' ? sampleImg : null,
+            images: m.type === 'image' ? [sampleImg] : [],
+            isHd: m.type === 'image',
+            callKind: m.callKind === 'audio' ? 'audio' : 'video',
+            duration: m.duration || generateRandomDuration(),
+            time: m.time || '',
+            timeMode: m.type === 'image' || m.type === 'call' ? 'hide' : 'auto',
+            reaction: ['heart', 'like', 'haha', 'wow', 'sad', 'angry'].includes(m.reaction) ? m.reaction : 'none',
+            reactionCount: 1,
+            blurPhone: Boolean(m.blurPhone),
+          });
+        });
       });
 
-      if (!newScreens.length) throw new Error('AI không nhận diện được màn hình nào từ ảnh.');
+      if (!newMessages.length) throw new Error('AI không nhận diện được tin nhắn nào từ ảnh.');
 
-      state.screens = newScreens;
+      state.messages = newMessages;
+      state.screenMeta = newMeta.length ? newMeta : [createEmptyScreenMeta('24/10/2025')];
       state.activeScreenIndex = 0;
       openRefPanelWithImage(traceImageDataUrl);
       closeTraceModal();
       resetComposer();
       renderAll();
       document.getElementById('preview-scroll').scrollLeft = 0;
-      showToast(`✅ AI đã đồ lại xong ${newScreens.length} màn hình nét @3x!`);
+      showToast(`✅ AI đã đồ lại xong ${lastPagination.pages.length} màn hình nét @3x!`);
     } catch (err) {
       console.error(err);
       showToast('❌ Lỗi AI đọc ảnh: ' + err.message);
@@ -2049,17 +2155,15 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       }
 
       if (detectedName) applyContactFromLine(detectedName);
-      const scr = createEmptyScreen(detectedDate || '24/10/2025');
-      scr.messages = messages.map(({ _y1, ...rest }) => rest);
-
-      state.screens = [scr];
+      state.messages = messages.map(({ _y1, ...rest }) => rest);
+      state.screenMeta = [createEmptyScreenMeta(detectedDate || '24/10/2025')];
       state.activeScreenIndex = 0;
       openRefPanelWithImage(traceImageDataUrl);
       closeTraceModal();
       resetComposer();
       renderAll();
       document.getElementById('preview-scroll').scrollLeft = 0;
-      showToast(`✅ OCR miễn phí đã đọc ${scr.messages.length} tin nhắn (đại ca kiểm tra lại dấu tiếng Việt nhé)!`);
+      showToast(`✅ OCR miễn phí đã đọc ${state.messages.length} tin nhắn!`);
     } catch (err) {
       console.error(err);
       showToast('❌ Lỗi OCR: ' + err.message);
@@ -2152,12 +2256,11 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       renderAll();
     });
 
-    // Screen Tabs & Preview Click
+    // Screen Tabs & Preview Click (selects which screen's Status Bar to edit)
     document.getElementById('screen-tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-screen-tab]');
       if (!btn) return;
       state.activeScreenIndex = parseInt(btn.dataset.screenTab, 10);
-      resetComposer();
       renderAll();
     });
 
@@ -2167,85 +2270,37 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       const idx = parseInt(wrap.dataset.selectScreen, 10);
       if (idx !== state.activeScreenIndex) {
         state.activeScreenIndex = idx;
-        resetComposer();
         renderAll();
       }
     });
 
-    document.getElementById('btn-add-screen').addEventListener('click', () => {
-      const last = state.screens[state.screens.length - 1];
-      const baseMins = last ? (parseHHMM(last.status.time) || 1000) + randInt(0, 2) : null;
-      const baseBat = last ? Math.max(15, (parseInt(last.status.battery, 10) || 85) - randInt(0, 1)) : null;
-      const newScreen = createEmptyScreen(last ? last.stickyDate : '28/10/2025');
-      if (last) {
-        const simMode = String(last.status.signal || 'dual-3').split('-')[0];
-        const isWifi = String(last.status.net || 'wifi-3').startsWith('wifi');
-        newScreen.status = {
-          time: formatHHMM(baseMins),
-          battery: baseBat,
-          signal: `${simMode}-${randInt(2, 4)}`,
-          net: isWifi ? `wifi-${randInt(2, 3)}` : last.status.net,
-        };
-      } else {
-        newScreen.status = randomStatusBar();
-      }
-      state.screens.push(newScreen);
-      state.activeScreenIndex = state.screens.length - 1;
-      resetComposer();
-      renderAll();
-      showToast(`Đã thêm Màn ${state.screens.length}`);
-    });
-
-    document.getElementById('btn-dup-screen').addEventListener('click', () => {
-      const cur = getActiveScreen();
-      const copy = JSON.parse(JSON.stringify(cur));
-      copy.id = uid();
-      copy.messages.forEach((m) => (m.id = uid()));
-      state.screens.splice(state.activeScreenIndex + 1, 0, copy);
-      state.activeScreenIndex += 1;
-      renderAll();
-      showToast('Đã nhân bản màn hình');
-    });
-
-    document.getElementById('btn-del-screen').addEventListener('click', () => {
-      if (state.screens.length <= 1) {
-        showToast('Cần giữ lại ít nhất 1 màn hình');
-        return;
-      }
-      state.screens.splice(state.activeScreenIndex, 1);
-      state.activeScreenIndex = Math.max(0, state.activeScreenIndex - 1);
-      resetComposer();
-      renderAll();
-      showToast('Đã xóa màn hình');
-    });
-
-    // Status & Screen Options
+    // Status & Screen Options (operates on active screenMeta)
     document.getElementById('status-time').addEventListener('input', (e) => {
-      getActiveScreen().status.time = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).status.time = e.target.value;
       renderAll();
     });
     document.getElementById('status-battery').addEventListener('input', (e) => {
-      getActiveScreen().status.battery = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).status.battery = e.target.value;
       renderAll();
     });
     document.getElementById('status-signal').addEventListener('change', (e) => {
-      getActiveScreen().status.signal = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).status.signal = e.target.value;
       renderAll();
     });
     document.getElementById('status-net').addEventListener('change', (e) => {
-      getActiveScreen().status.net = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).status.net = e.target.value;
       renderAll();
     });
     document.getElementById('screen-sticky-date').addEventListener('input', (e) => {
-      getActiveScreen().stickyDate = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).stickyDate = e.target.value;
       renderAll();
     });
     document.getElementById('screen-delivery').addEventListener('change', (e) => {
-      getActiveScreen().deliveryStatus = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).deliveryStatus = e.target.value;
       renderAll();
     });
     document.getElementById('screen-date-overlap').addEventListener('change', (e) => {
-      getActiveScreen().dateOverlap = e.target.value;
+      ensureScreenMeta(state.activeScreenIndex).dateOverlap = e.target.value;
       renderAll();
     });
     document.getElementById('gallery-icon-color').addEventListener('change', (e) => {
@@ -2253,42 +2308,41 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       renderAll();
     });
     document.getElementById('screen-circle-date').addEventListener('change', (e) => {
-      getActiveScreen().circleStickyDate = e.target.checked;
+      ensureScreenMeta(state.activeScreenIndex).circleStickyDate = e.target.checked;
       renderAll();
     });
     document.getElementById('screen-show-scroll-btn').addEventListener('change', (e) => {
-      getActiveScreen().showScrollBtn = e.target.checked;
+      ensureScreenMeta(state.activeScreenIndex).showScrollBtn = e.target.checked;
       renderAll();
     });
     document.getElementById('screen-scroll-offset').addEventListener('input', (e) => {
-      getActiveScreen().scrollOffset = parseInt(e.target.value, 10) || 0;
+      ensureScreenMeta(state.activeScreenIndex).scrollOffset = parseInt(e.target.value, 10) || 0;
       renderAll();
     });
     document.getElementById('btn-reset-scroll').addEventListener('click', () => {
-      getActiveScreen().scrollOffset = 0;
+      ensureScreenMeta(state.activeScreenIndex).scrollOffset = 0;
       renderAll();
     });
 
     document.getElementById('btn-random-status').addEventListener('click', () => {
-      getActiveScreen().status = randomStatusBar();
+      ensureScreenMeta(state.activeScreenIndex).status = randomStatusBar();
       renderAll();
       showToast('Đã random Status Bar màn này');
     });
 
     document.getElementById('btn-random-all-status').addEventListener('click', () => {
-      // Synchronize SIM count (1 or 2 SIM) and network type (Wi-Fi or 4G/5G/LTE) across all screens;
-      // only randomize signal bars, battery decreases by at most 1% per screen, time increases by at most 2 min per screen.
+      const { pages } = computePaginatedScreens();
       const simMode = pick(['dual', 'single']);
       const useWifi = Math.random() < 0.72;
       const mobileNet = pick(['4G', '5G', 'LTE']);
       let mins = randInt(9 * 60, 22 * 60);
       let bat = randInt(40, 96);
-      state.screens.forEach((s, idx) => {
+      pages.forEach((_p, idx) => {
         if (idx > 0) {
           mins += randInt(0, 2);
           bat = Math.max(12, bat - randInt(0, 1));
         }
-        s.status = {
+        ensureScreenMeta(idx).status = {
           time: formatHHMM(mins),
           battery: bat,
           signal: `${simMode}-${randInt(2, 4)}`,
@@ -2296,7 +2350,7 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
         };
       });
       renderAll();
-      showToast(`Đã random đồng bộ (${simMode === 'dual' ? '2 SIM' : '1 SIM'}, ${useWifi ? 'Wi-Fi' : mobileNet})`);
+      showToast(`Đã random đồng bộ ${pages.length} màn (${simMode === 'dual' ? '2 SIM' : '1 SIM'}, ${useWifi ? 'Wi-Fi' : mobileNet})`);
     });
 
     // Mode Tabs (Manual vs AI)
@@ -2383,15 +2437,14 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       }
     });
 
-    // Message List Actions
+    // Message List Actions (operates on unified state.messages)
     document.getElementById('msg-list').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
-      const screen = getActiveScreen();
       const action = btn.dataset.action;
 
       if (action === 'del') {
-        screen.messages = screen.messages.filter((m) => m.id !== btn.dataset.id);
+        state.messages = state.messages.filter((m) => m.id !== btn.dataset.id);
         if (composerState.editingId === btn.dataset.id) resetComposer();
         renderAll();
       } else if (action === 'edit') {
@@ -2399,33 +2452,39 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       } else if (action === 'up') {
         const idx = parseInt(btn.dataset.idx, 10);
         if (idx > 0) {
-          [screen.messages[idx - 1], screen.messages[idx]] = [screen.messages[idx], screen.messages[idx - 1]];
+          [state.messages[idx - 1], state.messages[idx]] = [state.messages[idx], state.messages[idx - 1]];
           renderAll();
         }
       } else if (action === 'down') {
         const idx = parseInt(btn.dataset.idx, 10);
-        if (idx < screen.messages.length - 1) {
-          [screen.messages[idx + 1], screen.messages[idx]] = [screen.messages[idx], screen.messages[idx + 1]];
+        if (idx < state.messages.length - 1) {
+          [state.messages[idx + 1], state.messages[idx]] = [state.messages[idx], state.messages[idx + 1]];
           renderAll();
         }
       }
     });
 
     document.getElementById('btn-reroll-times').addEventListener('click', () => {
-      const screen = getActiveScreen();
       let curTime = formatHHMM(randInt(8 * 60, 17 * 60));
-      screen.messages.forEach((m, idx) => {
-        if (m.type === 'date') return;
-        if (idx > 0) curTime = generateNextRandomTime(curTime);
+      let hasStarted = false;
+      state.messages.forEach((m) => {
+        if (m.type === 'date' || m.type === 'page_break') {
+          curTime = formatHHMM(randInt(8 * 60, 17 * 60));
+          hasStarted = false;
+          return;
+        }
+        if (hasStarted) curTime = generateNextRandomTime(curTime);
+        hasStarted = true;
         m.time = curTime;
       });
       renderAll();
-      showToast('Đã random lại giờ tiến về tương lai (≤ 2 tiếng/bước)');
+      showToast('Đã random lại giờ liền mạch tiến về tương lai (≤ 2 tiếng/bước)');
     });
 
     document.getElementById('btn-clear-msgs').addEventListener('click', () => {
-      if (!confirm('Xóa toàn bộ tin nhắn trong màn này?')) return;
-      getActiveScreen().messages = [];
+      if (!confirm('Xóa toàn bộ tin nhắn?')) return;
+      state.messages = [];
+      state.activeScreenIndex = 0;
       resetComposer();
       renderAll();
     });
@@ -2493,8 +2552,9 @@ Lưu ý: nếu thấy số điện thoại bị làm mờ hoặc dãy số đi�
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (parsed && Array.isArray(parsed.screens)) {
-            state = parsed;
+          const migrated = migrateLegacyState(parsed);
+          if (migrated) {
+            state = migrated;
             resetComposer();
             renderAll();
             document.getElementById('preview-scroll').scrollLeft = 0;
